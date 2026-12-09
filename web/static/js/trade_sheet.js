@@ -356,7 +356,10 @@
       }
 
       if (meta && (e.key === "s" || e.key === "S")) {
-        var form = state.content && state.content.querySelector("form[hx-post], form[action]");
+        // The note's form when it is open; the plan row sits above it and
+        // would otherwise be the first form the sheet holds.
+        var form = state.content && (state.content.querySelector("form.journal-form:not([hidden])") ||
+          state.content.querySelector("form[hx-post], form[action]"));
         if (form) {
           e.preventDefault();
           form.requestSubmit ? form.requestSubmit() : form.submit();

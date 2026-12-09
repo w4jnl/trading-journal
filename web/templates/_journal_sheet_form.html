@@ -1,0 +1,42 @@
+{{/* journal_sheet_form: the note editor of a sheet (the trade sheet and the
+     set sheet), posted to PostURL and re-rendered into #trade-sheet-content.
+     Hidden until Edit / Add note (journal_view.js) unless Open: the row's
+     journal icon asked for it, trade_sheet.js focuses the unfolded form.
+     Data: PostURL, Scope ("trade" | "group"), EntryID, DraftKey, Body, Tag,
+     StrategyID, Strategies, Mistakes, Emotions, Checklists, Checked,
+     Suggestions, Open, Placeholder. */}}
+{{define "journal_sheet_form"}}
+<form hx-post="{{.PostURL}}"
+      hx-target="#trade-sheet-content"
+      hx-swap="innerHTML"
+      hx-encoding="application/x-www-form-urlencoded"
+      class="journal-form"{{if not .Open}} hidden{{end}}{{if .Open}} data-journal-unfolded{{end}}>
+  <div class="row-sm" style="margin-bottom: 8px; gap: 20px; align-items: flex-start; flex-wrap: wrap;">
+    <div>
+      <span class="label" style="margin-right: 4px;">Tag</span>
+      {{template "tag_picker" (dict "Tag" .Tag "Suggested" .Suggestions)}}
+    </div>
+    {{template "strategy_picker" (dict "Strategies" .Strategies "StrategyID" .StrategyID "Suggested" .Suggestions)}}
+    {{template "label_picker" (dict "Kind" "mistake" "Title" "Mistakes" "Options" (labelOptions "mistake") "Selected" .Mistakes "Suggested" .Suggestions)}}
+    {{template "label_picker" (dict "Kind" "emotion" "Title" "Emotions" "Options" (labelOptions "emotion") "Selected" .Emotions "Suggested" .Suggestions)}}
+  {{template "ai_suggest_hint" .Suggestions}}
+    {{template "checklist_picker" (dict "Blocks" .Checklists "Checked" .Checked "StrategyID" .StrategyID)}}
+  </div>
+  {{template "journal_editor" (dict
+    "Body"        .Body
+    "Name"        "body"
+    "Scope"       .Scope
+    "EntryID"     .EntryID
+    "DraftKey"    .DraftKey
+    "Placeholder" .Placeholder
+    "Templates"   true
+    "Mode"        "single"
+    "MinHeight"   "160px"
+  )}}
+  <div class="row mt-8">
+    <button type="submit" class="btn btn--primary">Save</button>
+    <button type="button" class="btn btn--ghost btn--sm" data-journal-cancel>Cancel</button>
+    <span class="muted" style="font-size: 11px;">⌘S to save</span>
+  </div>
+</form>
+{{end}}
