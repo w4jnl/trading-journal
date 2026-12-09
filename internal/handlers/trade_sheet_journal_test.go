@@ -62,13 +62,19 @@ func TestTradeSheetJournalFolded(t *testing.T) {
 	}
 	// No note, journal icon: editor unfolded and flagged for focus, the empty line hidden.
 	b = sheet("10", "?journal=1")
-	has(b, `class="journal-form" data-journal-open>`, `journal-view--empty" data-journal-view hidden>`)
+	has(b, `class="journal-form" data-journal-unfolded>`, `journal-view--empty" data-journal-view hidden>`, `data-draft-key="trade:10"`)
+	// The unfolded form must not carry the icon's attribute: the sheet's
+	// capture-phase click handler would take every click inside the editor
+	// (Save included) for an icon click and open "/trades/?journal=1".
+	if strings.Contains(b, "data-journal-open") {
+		t.Error("the unfolded editor form carries data-journal-open")
+	}
 	// Existing note, row click: preview shown, editor folded.
 	b = sheet("11", "")
 	has(b, `<div class="journal-view" data-journal-view>`, `held through the pullback`, `class="journal-form" hidden>`)
 	// Existing note, journal icon: preview hidden, editor open with the body.
 	b = sheet("11", "?journal=1")
-	has(b, `<div hidden data-journal-view>`, `class="journal-form" data-journal-open>`, `>held through the pullback</textarea>`)
+	has(b, `<div hidden data-journal-view>`, `class="journal-form" data-journal-unfolded>`, `>held through the pullback</textarea>`)
 
 	// The row: the icon is a button the sheet script handles, inside the
 	// span the save response swaps out of band.
