@@ -943,3 +943,158 @@ func TestPlannedStop(t *testing.T) {
 		t.Error("stub instrument or zero risk must give no stop")
 	}
 }
+
+// TestRebuild_KeepsTradeIDsAcrossRebuild: a trade keeps its id across
+// rebuilds while the same fill opens it. A new fill renumbers nothing it
+// did not touch; a flip's two trades keep theirs; a re-paired trade (its
+// opening fill was an exit before) is new; a trade whose opening fill was
+// replaced by another at the same moment (a CSV superseding a mail row)
+// keeps its id through the entry-time fallback.
+func TestRebuild_KeepsTradeIDsAcrossRebuild(t *testing.T) {
+	b, q, conn, accID := setupBuilder(t)
+	ctx := context.Background()
+	rebuild := func(sym string) {
+		t.Helper()
+		if _, err := b.Rebuild(ctx, []Key{{accID, sym}}); err != nil {
+			t.Fatalf("rebuild %s: %v", sym, err)
+		}
+	}
+	idsFor := func(sym string) map[int64]time.Time {
+		t.Helper()
+		trades, err := q.ListTradesForAccount(ctx, accID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[int64]time.Time{}
+		for _, tr := range trades {
+			if tr.Symbol == sym {
+				out[tr.ID] = tr.EntryTime
+			}
+		}
+		return out
+	}
+
+	// Two round trips, then a third arrives: the first two keep their ids.
+	insertSynthExecutions(t, q, accID, "ESM6", "ES", []synthFill{
+		{"buy", 1, 7250, at(0), nil}, {"sell", 1, 7252, at(5), nil},
+		{"buy", 1, 7260, at(10), nil}, {"sell", 1, 7258, at(15), nil},
+	})
+	rebuild("ESM6")
+	before := idsFor("ESM6")
+	if len(before) != 2 {
+		t.Fatalf("setup: %d trades, want 2", len(before))
+	}
+	if _, err := conn.Exec(`INSERT INTO journal_entries (trade_id, account_id, entry_date, body, scope) VALUES (?, ?, '2026-05-10', 'note on the first', 'trade')`,
+		idAt(before, at(0)), accID); err != nil {
+		t.Fatal(err)
+	}
+	insertSynthExecutions(t, q, accID, "ESM6", "ES", []synthFill{
+		{"buy", 1, 7270, at(20), nil}, {"sell", 1, 7271, at(25), nil},
+	})
+	rebuild("ESM6")
+	after := idsFor("ESM6")
+	if len(after) != 3 {
+		t.Fatalf("after third trade: %d trades, want 3", len(after))
+	}
+	for id, entry := range before {
+		if got, ok := after[id]; !ok || !got.Equal(entry) {
+			t.Errorf("trade %d (entry %v) renumbered: now %v", id, entry, after)
+		}
+	}
+	if _, ok := before[idAt(after, at(20))]; ok {
+		t.Errorf("the new trade reused an old id: %v", after)
+	}
+	var linked int64
+	if err := conn.QueryRow(`SELECT trade_id FROM journal_entries WHERE body = 'note on the first'`).Scan(&linked); err != nil {
+		t.Fatal(err)
+	}
+	if linked != idAt(after, at(0)) {
+		t.Errorf("note on trade %d, want %d", linked, idAt(after, at(0)))
+	}
+
+	// A flip: the flip fill exits one trade and opens the next. Both keep
+	// their ids over a rebuild that changes nothing.
+	insertSynthExecutions(t, q, accID, "NQM6", "NQ", []synthFill{
+		{"buy", 1, 20000, at(0), nil}, {"sell", 2, 20010, at(5), nil}, {"buy", 1, 20005, at(10), nil},
+	})
+	rebuild("NQM6")
+	flipBefore := idsFor("NQM6")
+	if len(flipBefore) != 2 {
+		t.Fatalf("flip setup: %d trades, want 2", len(flipBefore))
+	}
+	rebuild("NQM6")
+	if flipAfter := idsFor("NQM6"); !sameIDs(flipBefore, flipAfter) {
+		t.Errorf("flip trades renumbered: %v -> %v", flipBefore, flipAfter)
+	}
+
+	// Re-pairing: removing the second trade's opening fill turns its exit
+	// into the opening fill of a short. The first trade keeps its id; the
+	// re-paired trade is new, it inherits neither id.
+	insertSynthExecutions(t, q, accID, "ESU6", "ES", []synthFill{
+		{"buy", 1, 7300, at(0), nil}, {"sell", 1, 7302, at(5), nil},
+		{"buy", 1, 7310, at(10), nil}, {"sell", 1, 7308, at(15), nil},
+		{"buy", 1, 7305, at(20), nil},
+	})
+	rebuild("ESU6")
+	pairBefore := idsFor("ESU6")
+	if len(pairBefore) != 2 {
+		t.Fatalf("re-pair setup: %d trades, want 2", len(pairBefore))
+	}
+	removed := getExecBySide(t, q, accID, "buy", 1)
+	if _, err := conn.Exec(`UPDATE executions SET deleted_at = CURRENT_TIMESTAMP WHERE account_id = ? AND symbol = 'ESU6' AND exec_time = ?`, accID, at(10)); err != nil {
+		t.Fatal(err)
+	}
+	_ = removed
+	rebuild("ESU6")
+	pairAfter := idsFor("ESU6")
+	if len(pairAfter) != 2 {
+		t.Fatalf("after re-pair: %d trades, want 2: %v", len(pairAfter), pairAfter)
+	}
+	if idAt(pairAfter, at(0)) != idAt(pairBefore, at(0)) {
+		t.Errorf("untouched first trade renumbered: %v -> %v", pairBefore, pairAfter)
+	}
+	if newID := idAt(pairAfter, at(15)); newID == 0 {
+		t.Errorf("re-paired short missing: %v", pairAfter)
+	} else if _, old := pairBefore[newID]; old {
+		t.Errorf("re-paired trade %d took a retired id: before %v", newID, pairBefore)
+	}
+
+	// Opening fill replaced at the same moment (CSV row superseding a mail
+	// row): the execution id changes, the entry time does not, the trade
+	// keeps its id.
+	insertSynthExecutions(t, q, accID, "CLM6", "CL", []synthFill{
+		{"buy", 1, 80, at(0), nil}, {"sell", 1, 81, at(5), nil},
+	})
+	rebuild("CLM6")
+	clBefore := idsFor("CLM6")
+	if _, err := conn.Exec(`UPDATE executions SET deleted_at = CURRENT_TIMESTAMP WHERE account_id = ? AND symbol = 'CLM6' AND side = 'buy'`, accID); err != nil {
+		t.Fatal(err)
+	}
+	insertSynthExecutions(t, q, accID, "CLM6", "CL", []synthFill{{"buy", 1, 80, at(0), nil}})
+	rebuild("CLM6")
+	if clAfter := idsFor("CLM6"); !sameIDs(clBefore, clAfter) {
+		t.Errorf("trade renumbered after its opening fill was re-imported: %v -> %v", clBefore, clAfter)
+	}
+}
+
+// idAt returns the id of the trade that opened at entry (0 when none).
+func idAt(ids map[int64]time.Time, entry time.Time) int64 {
+	for id, e := range ids {
+		if e.Equal(entry) {
+			return id
+		}
+	}
+	return 0
+}
+
+func sameIDs(a, b map[int64]time.Time) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for id, e := range a {
+		if got, ok := b[id]; !ok || !got.Equal(e) {
+			return false
+		}
+	}
+	return true
+}

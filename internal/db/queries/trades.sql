@@ -1,12 +1,15 @@
 -- name: CreateTrade :one
+-- id is normally NULL (SQLite assigns the next rowid). The position builder
+-- passes the id the same trade carried before a rebuild so trade ids stay
+-- stable across rebuilds (see ListTradeOpeningFillsForAccountSymbol).
 INSERT INTO trades (
-    account_id, symbol, symbol_root, direction, qty,
+    id, account_id, symbol, symbol_root, direction, qty,
     entry_price, exit_price, entry_time, exit_time,
     gross_pnl, commission, net_pnl, status
 ) VALUES (
-    ?, ?, ?, ?, ?,
-    ?, ?, ?, ?,
-    ?, ?, ?, ?
+    sqlc.narg('id'), sqlc.arg('account_id'), sqlc.arg('symbol'), sqlc.arg('symbol_root'), sqlc.arg('direction'), sqlc.arg('qty'),
+    sqlc.arg('entry_price'), sqlc.arg('exit_price'), sqlc.arg('entry_time'), sqlc.arg('exit_time'),
+    sqlc.arg('gross_pnl'), sqlc.arg('commission'), sqlc.arg('net_pnl'), sqlc.arg('status')
 )
 RETURNING *;
 
@@ -50,9 +53,29 @@ FROM journal_entries je
 JOIN trades t ON je.trade_id = t.id
 WHERE t.account_id = ? AND t.symbol = ?;
 
+-- name: ListTradeOpeningFillsForAccountSymbol :many
+-- Every trade of this (account, symbol) with its entry-role fills, earliest
+-- fill first per trade. The builder reads it before the rebuild deletes the
+-- trades: the first row per trade names the fill that opened it, which is
+-- the identity a trade keeps across rebuilds, so the rebuilt trade that the
+-- same fill opens is inserted under the same id (CreateTrade with id).
+SELECT te.trade_id, te.execution_id, t.entry_time
+FROM trade_executions te
+JOIN trades t ON t.id = te.trade_id
+JOIN executions e ON e.id = te.execution_id
+WHERE t.account_id = ? AND t.symbol = ? AND te.role = 'entry'
+ORDER BY te.trade_id, e.exec_time ASC, e.id ASC;
+
+-- name: MaxTradeID :one
+-- The builder allocates the ids of new trades above this (and above every id
+-- it retires) so a retired id is never handed to a different trade: SQLite
+-- would otherwise reuse the highest deleted rowid for the next NULL-id insert.
+SELECT CAST(COALESCE(MAX(id), 0) AS INTEGER) FROM trades;
+
 -- name: FirstEntryExecutionForTrade :one
 -- The execution that opened the trade: entry-role junction row with the
--- earliest fill. Execution ids survive a rebuild (trade ids do not), and a
+-- earliest fill. Execution ids survive a rebuild (trade ids are kept when
+-- the same fill opens the rebuilt trade and change otherwise), and a
 -- fill opens exactly one trade - a flip fill is the EXIT of one trade and
 -- the ENTRY of the next, so the role keeps the two apart.
 SELECT te.execution_id
