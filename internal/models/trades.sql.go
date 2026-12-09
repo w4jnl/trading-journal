@@ -107,18 +107,19 @@ func (q *Queries) CreateImportedTrade(ctx context.Context, arg CreateImportedTra
 
 const createTrade = `-- name: CreateTrade :one
 INSERT INTO trades (
-    account_id, symbol, symbol_root, direction, qty,
+    id, account_id, symbol, symbol_root, direction, qty,
     entry_price, exit_price, entry_time, exit_time,
     gross_pnl, commission, net_pnl, status
 ) VALUES (
-    ?, ?, ?, ?, ?,
-    ?, ?, ?, ?,
-    ?, ?, ?, ?
+    ?1, ?2, ?3, ?4, ?5, ?6,
+    ?7, ?8, ?9, ?10,
+    ?11, ?12, ?13, ?14
 )
 RETURNING id, account_id, symbol, symbol_root, direction, qty, entry_price, exit_price, entry_time, exit_time, gross_pnl, commission, net_pnl, status, tags, setup, created_at, broker_trade_id, planned_stop, planned_risk, mae_points, mfe_points, mae_pnl, mfe_pnl, excursion_tf, planned_target
 `
 
 type CreateTradeParams struct {
+	ID         *int64     `json:"id"`
 	AccountID  int64      `json:"account_id"`
 	Symbol     string     `json:"symbol"`
 	SymbolRoot string     `json:"symbol_root"`
@@ -134,8 +135,12 @@ type CreateTradeParams struct {
 	Status     string     `json:"status"`
 }
 
+// id is normally NULL (SQLite assigns the next rowid). The position builder
+// passes the id the same trade carried before a rebuild so trade ids stay
+// stable across rebuilds (see ListTradeOpeningFillsForAccountSymbol).
 func (q *Queries) CreateTrade(ctx context.Context, arg CreateTradeParams) (Trade, error) {
 	row := q.db.QueryRowContext(ctx, createTrade,
+		arg.ID,
 		arg.AccountID,
 		arg.Symbol,
 		arg.SymbolRoot,
@@ -248,7 +253,8 @@ LIMIT 1
 `
 
 // The execution that opened the trade: entry-role junction row with the
-// earliest fill. Execution ids survive a rebuild (trade ids do not), and a
+// earliest fill. Execution ids survive a rebuild (trade ids are kept when
+// the same fill opens the rebuilt trade and change otherwise), and a
 // fill opens exactly one trade - a flip fill is the EXIT of one trade and
 // the ENTRY of the next, so the role keeps the two apart.
 func (q *Queries) FirstEntryExecutionForTrade(ctx context.Context, tradeID int64) (int64, error) {
@@ -748,6 +754,54 @@ func (q *Queries) ListTradeExcursionsForAccountSymbol(ctx context.Context, arg L
 	return items, nil
 }
 
+const listTradeOpeningFillsForAccountSymbol = `-- name: ListTradeOpeningFillsForAccountSymbol :many
+SELECT te.trade_id, te.execution_id, t.entry_time
+FROM trade_executions te
+JOIN trades t ON t.id = te.trade_id
+JOIN executions e ON e.id = te.execution_id
+WHERE t.account_id = ? AND t.symbol = ? AND te.role = 'entry'
+ORDER BY te.trade_id, e.exec_time ASC, e.id ASC
+`
+
+type ListTradeOpeningFillsForAccountSymbolParams struct {
+	AccountID int64  `json:"account_id"`
+	Symbol    string `json:"symbol"`
+}
+
+type ListTradeOpeningFillsForAccountSymbolRow struct {
+	TradeID     int64     `json:"trade_id"`
+	ExecutionID int64     `json:"execution_id"`
+	EntryTime   time.Time `json:"entry_time"`
+}
+
+// Every trade of this (account, symbol) with its entry-role fills, earliest
+// fill first per trade. The builder reads it before the rebuild deletes the
+// trades: the first row per trade names the fill that opened it, which is
+// the identity a trade keeps across rebuilds, so the rebuilt trade that the
+// same fill opens is inserted under the same id (CreateTrade with id).
+func (q *Queries) ListTradeOpeningFillsForAccountSymbol(ctx context.Context, arg ListTradeOpeningFillsForAccountSymbolParams) ([]ListTradeOpeningFillsForAccountSymbolRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTradeOpeningFillsForAccountSymbol, arg.AccountID, arg.Symbol)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTradeOpeningFillsForAccountSymbolRow
+	for rows.Next() {
+		var i ListTradeOpeningFillsForAccountSymbolRow
+		if err := rows.Scan(&i.TradeID, &i.ExecutionID, &i.EntryTime); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTradePlansForAccountSymbol = `-- name: ListTradePlansForAccountSymbol :many
 SELECT id, entry_time, planned_stop, planned_risk, planned_target
 FROM trades
@@ -1014,6 +1068,20 @@ func (q *Queries) ListTradesMissingExcursion(ctx context.Context, arg ListTrades
 		return nil, err
 	}
 	return items, nil
+}
+
+const maxTradeID = `-- name: MaxTradeID :one
+SELECT CAST(COALESCE(MAX(id), 0) AS INTEGER) FROM trades
+`
+
+// The builder allocates the ids of new trades above this (and above every id
+// it retires) so a retired id is never handed to a different trade: SQLite
+// would otherwise reuse the highest deleted rowid for the next NULL-id insert.
+func (q *Queries) MaxTradeID(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, maxTradeID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const mostRecentNetPnLExitTime = `-- name: MostRecentNetPnLExitTime :one

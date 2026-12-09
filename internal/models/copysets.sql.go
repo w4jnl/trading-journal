@@ -93,14 +93,17 @@ func (q *Queries) GetTradeSetMembership(ctx context.Context, tradeID int64) (Get
 }
 
 const insertTradeSet = `-- name: InsertTradeSet :one
-INSERT INTO trade_sets (user_id, cluster_key, symbol_root, direction, entry_time, exit_time,
+INSERT INTO trade_sets (id, user_id, cluster_key, symbol_root, direction, entry_time, exit_time,
                         members, accounts, qty, entry_avg, entry_spread, exit_avg,
                         gross_pnl, commission, net_pnl)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7,
+        ?8, ?9, ?10, ?11, ?12, ?13,
+        ?14, ?15, ?16)
 RETURNING id
 `
 
 type InsertTradeSetParams struct {
+	ID          *int64     `json:"id"`
 	UserID      int64      `json:"user_id"`
 	ClusterKey  string     `json:"cluster_key"`
 	SymbolRoot  string     `json:"symbol_root"`
@@ -118,8 +121,12 @@ type InsertTradeSetParams struct {
 	NetPnl      *float64   `json:"net_pnl"`
 }
 
+// id is normally NULL (next rowid). The rebuild passes the id a set carried
+// before so set ids stay stable while its first member trade is the same
+// (see ListTradeSetFirstMembersForUser).
 func (q *Queries) InsertTradeSet(ctx context.Context, arg InsertTradeSetParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, insertTradeSet,
+		arg.ID,
 		arg.UserID,
 		arg.ClusterKey,
 		arg.SymbolRoot,
@@ -223,6 +230,46 @@ func (q *Queries) ListClosedTradesForSets(ctx context.Context, userID int64) ([]
 	return items, nil
 }
 
+const listTradeSetFirstMembersForUser = `-- name: ListTradeSetFirstMembersForUser :many
+SELECT s.id AS set_id, CAST(MIN(m.trade_id) AS INTEGER) AS first_trade_id
+FROM trade_sets s
+JOIN trade_set_members m ON m.set_id = s.id
+WHERE s.user_id = ?
+GROUP BY s.id
+`
+
+type ListTradeSetFirstMembersForUserRow struct {
+	SetID        int64 `json:"set_id"`
+	FirstTradeID int64 `json:"first_trade_id"`
+}
+
+// Each set of the user with its lowest member trade id: the identity a set
+// keeps across rebuilds now that trade ids are stable. Read before
+// DeleteTradeSetsForUser so the rebuilt set with the same first member is
+// inserted under the same id.
+func (q *Queries) ListTradeSetFirstMembersForUser(ctx context.Context, userID int64) ([]ListTradeSetFirstMembersForUserRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTradeSetFirstMembersForUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTradeSetFirstMembersForUserRow
+	for rows.Next() {
+		var i ListTradeSetFirstMembersForUserRow
+		if err := rows.Scan(&i.SetID, &i.FirstTradeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTradeSetMembersWithPlans = `-- name: ListTradeSetMembersWithPlans :many
 SELECT tsm.set_id, t.id, t.account_id, t.symbol, t.symbol_root, t.direction, t.qty, t.entry_price,
        t.planned_stop, t.planned_risk, t.planned_target,
@@ -294,4 +341,16 @@ func (q *Queries) ListTradeSetMembersWithPlans(ctx context.Context, userID int64
 		return nil, err
 	}
 	return items, nil
+}
+
+const maxTradeSetID = `-- name: MaxTradeSetID :one
+SELECT CAST(COALESCE(MAX(id), 0) AS INTEGER) FROM trade_sets
+`
+
+// Same role as MaxTradeID: new sets take ids above every id ever used.
+func (q *Queries) MaxTradeSetID(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, maxTradeSetID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }

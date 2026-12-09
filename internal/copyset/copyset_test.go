@@ -142,3 +142,67 @@ func TestRebuild(t *testing.T) {
 		t.Errorf("RebuildForAccount after losing an account = %d, %v; want 0 sets", n, err)
 	}
 }
+
+// A set keeps its id across rebuilds while its first member trade is the
+// same; a set that forms around other trades gets a new id.
+func TestRebuild_KeepsSetIDs(t *testing.T) {
+	conn := dbtest.Open(t, "boot")
+	uid := dbtest.BootstrapUserID(t, conn, "boot")
+	q := models.New(conn)
+	u := strconv.FormatInt(uid, 10)
+	for _, stmt := range []string{
+		`INSERT INTO accounts (id, user_id, name, import_source, account_ref) VALUES (1, ` + u + `, 'a', 'motivewave_csv', 'A'), (2, ` + u + `, 'b', 'motivewave_csv', 'B')`,
+		`INSERT INTO trades (id, account_id, symbol, symbol_root, direction, qty, entry_price, exit_price, entry_time, exit_time, status, gross_pnl, commission, net_pnl) VALUES
+			(10, 1, 'MESZ6', 'MES', 'short', 2, 7863.25, 7862.25, '2026-10-09 14:00:00 +0000 UTC', '2026-10-09 14:01:00 +0000 UTC', 'closed', 10, 2, 8),
+			(11, 2, 'MESZ6', 'MES', 'short', 1, 7863.50, 7862.25, '2026-10-09 14:00:01 +0000 UTC', '2026-10-09 14:01:05 +0000 UTC', 'closed', 6.25, 1, 5.25),
+			(12, 1, 'MESZ6', 'MES', 'long', 1, 7860, 7861, '2026-10-09 15:00:00 +0000 UTC', '2026-10-09 15:01:00 +0000 UTC', 'closed', 5, 1, 4)`,
+	} {
+		if _, err := conn.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	setID := func() []int64 {
+		t.Helper()
+		rows, err := conn.Query(`SELECT id FROM trade_sets WHERE user_id = ? ORDER BY entry_time`, uid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []int64
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, id)
+		}
+		return out
+	}
+	if _, err := Rebuild(ctx, q, uid); err != nil {
+		t.Fatal(err)
+	}
+	first := setID()
+	if len(first) != 1 {
+		t.Fatalf("sets = %v, want one", first)
+	}
+	if _, err := Rebuild(ctx, q, uid); err != nil {
+		t.Fatal(err)
+	}
+	if again := setID(); len(again) != 1 || again[0] != first[0] {
+		t.Errorf("set renumbered by an idle rebuild: %v -> %v", first, again)
+	}
+	// A second decision on the other account joins trade 12: a new set
+	// with a new id, the first set untouched.
+	if _, err := conn.Exec(`INSERT INTO trades (id, account_id, symbol, symbol_root, direction, qty, entry_price, exit_price, entry_time, exit_time, status, gross_pnl, commission, net_pnl) VALUES
+		(13, 2, 'MESZ6', 'MES', 'long', 1, 7860.25, 7861, '2026-10-09 15:00:01 +0000 UTC', '2026-10-09 15:01:02 +0000 UTC', 'closed', 3.75, 1, 2.75)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Rebuild(ctx, q, uid); err != nil {
+		t.Fatal(err)
+	}
+	two := setID()
+	if len(two) != 2 || two[0] != first[0] || two[1] == first[0] {
+		t.Errorf("sets after a new decision = %v, want [%d, <new>]", two, first[0])
+	}
+}

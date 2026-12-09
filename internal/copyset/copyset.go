@@ -119,11 +119,47 @@ func Rebuild(ctx context.Context, q *models.Queries, userID int64) (int, error) 
 		trs[i] = Trade{ID: r.ID, AccountID: r.AccountID, SymbolRoot: r.SymbolRoot, Direction: r.Direction, EntryTime: r.EntryTime, CopyGroup: groupOf(r.CopyGroup)}
 	}
 	sets, _ := Cluster(trs)
+	// A set keeps its id while its first member (the lowest trade id, and
+	// trade ids are stable across rebuilds) is the same, so the Sets view and
+	// its sheet survive the rebuild every fill triggers. The rule that nothing
+	// persistent links to a set by id stands: a set that gains or loses its
+	// first member is a new set.
+	prior, err := q.ListTradeSetFirstMembersForUser(ctx, userID)
+	if err != nil {
+		return 0, fmt.Errorf("copyset: list prior sets: %w", err)
+	}
+	idByFirst := make(map[int64]int64, len(prior))
+	for _, r := range prior {
+		idByFirst[r.FirstTradeID] = r.SetID
+	}
+	// New sets take ids above every id ever used (allocated here, not by
+	// SQLite, which would reuse the highest deleted rowid and collide with
+	// a set reclaiming its own id after it).
+	next, err := q.MaxTradeSetID(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("copyset: max set id: %w", err)
+	}
+	next++
 	if err := q.DeleteTradeSetsForUser(ctx, userID); err != nil {
 		return 0, fmt.Errorf("copyset: clear: %w", err)
 	}
+	used := map[int64]bool{}
 	for _, g := range sets {
 		p := summarize(userID, rows, g)
+		first := rows[g[0]].ID
+		for _, k := range g[1:] {
+			if rows[k].ID < first {
+				first = rows[k].ID
+			}
+		}
+		setID := next
+		if old, ok := idByFirst[first]; ok && !used[old] {
+			setID = old
+		} else {
+			next++
+		}
+		used[setID] = true
+		p.ID = &setID
 		id, err := q.InsertTradeSet(ctx, p)
 		if err != nil {
 			return 0, fmt.Errorf("copyset: insert set: %w", err)
