@@ -135,36 +135,82 @@ func TestTradesSetsView(t *testing.T) {
 		t.Errorf("unknown set -> %d, want 404", rec.Code)
 	}
 
-	// Journal this set: creates one group note over both trades, then reuses it.
-	post := func() string {
-		req := httptest.NewRequest(http.MethodPost, "/trades/sets/"+sid+"/journal", nil).WithContext(ctx)
+	// The sheet edits the group note in place, like the trade sheet: the
+	// editor is folded behind "Journal this set" and posts to the set.
+	for _, want := range []string{`data-journal-entry`, `>Journal this set</button>`, `data-draft-key="set:` + sid + `"`, `class="journal-form" hidden>`} {
+		if !strings.Contains(sheet, want) {
+			t.Errorf("set sheet missing %q", want)
+		}
+	}
+	if strings.Contains(sheet, "Open the group note") {
+		t.Error("no group note yet: nothing to open")
+	}
+	// The row's journal icon asks for the editor unfolded.
+	req = httptest.NewRequest(http.MethodGet, "/trades/sets/"+sid+"?journal=1", nil).WithContext(ctx)
+	req.SetPathValue("id", sid)
+	rec = httptest.NewRecorder()
+	h.TradeSetDetail(rec, req)
+	if b := rec.Body.String(); !strings.Contains(b, `class="journal-form" data-journal-unfolded>`) || !strings.Contains(b, `data-journal-view hidden>`) {
+		t.Error("?journal=1 should unfold the editor")
+	}
+
+	post := func(form string) (int, string) {
+		req := httptest.NewRequest(http.MethodPost, "/trades/sets/"+sid+"/journal", strings.NewReader(form)).WithContext(ctx)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.Header.Set("HX-Request", "true")
 		req.SetPathValue("id", sid)
 		rec := httptest.NewRecorder()
 		h.TradeSetJournal(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("journal set -> %d: %s", rec.Code, rec.Body.String())
+		return rec.Code, rec.Body.String()
+	}
+	groups := func() (n, linked int) {
+		_ = h.DB.QueryRow(`SELECT COUNT(*) FROM journal_entries WHERE scope = 'group'`).Scan(&n)
+		_ = h.DB.QueryRow(`SELECT COUNT(*) FROM journal_entry_trades jet JOIN journal_entries je ON je.id = jet.journal_entry_id WHERE je.scope = 'group'`).Scan(&linked)
+		return
+	}
+	// An empty save creates nothing.
+	if code, b := post("body=&tag=none"); code != http.StatusOK || !strings.Contains(b, "Nothing to save") {
+		t.Errorf("empty save -> %d, body %q", code, b)
+	}
+	if n, _ := groups(); n != 0 {
+		t.Errorf("empty save created %d group notes", n)
+	}
+	// A save creates one group note over both trades and answers the sheet
+	// with the note shown, the editor folded, the full page offered.
+	code, b := post("body=copied+well&tag=good&mistake=fomo")
+	if code != http.StatusOK {
+		t.Fatalf("save -> %d: %s", code, b)
+	}
+	for _, want := range []string{`copied well`, `tag-good`, `Open the group note`, `class="journal-form" hidden>`, `<div class="flash saved">Saved.</div>`, `data-journal-edit>Edit</button>`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("sheet after save missing %q", want)
 		}
-		return rec.Header().Get("HX-Redirect")
 	}
-	first := post()
-	if !strings.HasPrefix(first, "/journal/group/") {
-		t.Fatalf("redirect = %q", first)
+	if n, linked := groups(); n != 1 || linked != 2 {
+		t.Errorf("after save: %d group notes linking %d trades, want 1 over 2", n, linked)
 	}
-	var linked int
-	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM journal_entry_trades jet JOIN journal_entries je ON je.id = jet.journal_entry_id WHERE je.scope = 'group'`).Scan(&linked)
-	if linked != 2 {
-		t.Errorf("group note links %d trades, want 2", linked)
+	// A second save updates the same note.
+	if code, b := post("body=copied+well%2C+exit+late&tag=neutral"); code != http.StatusOK || !strings.Contains(b, "exit late") || !strings.Contains(b, "tag-neutral") {
+		t.Errorf("second save -> %d, body shows %v / %v", code, strings.Contains(b, "exit late"), strings.Contains(b, "tag-neutral"))
 	}
-	if again := post(); again != first {
-		t.Errorf("second journal action should reuse the note: %q vs %q", again, first)
+	if n, linked := groups(); n != 1 || linked != 2 {
+		t.Errorf("after second save: %d group notes linking %d trades, want the same one", n, linked)
 	}
-	req = httptest.NewRequest(http.MethodGet, "/trades/sets/"+sid, nil).WithContext(ctx)
+	// Empty body deletes it.
+	if code, b := post("body=&tag=none"); code != http.StatusOK || !strings.Contains(b, "Note deleted") || strings.Contains(b, "Open the group note") {
+		t.Errorf("delete -> %d, body %q", code, b)
+	}
+	if n, _ := groups(); n != 0 {
+		t.Errorf("delete left %d group notes", n)
+	}
+	// A plain (non-HTMX) submit lands on the note's page.
+	req = httptest.NewRequest(http.MethodPost, "/trades/sets/"+sid+"/journal", strings.NewReader("body=again")).WithContext(ctx)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.SetPathValue("id", sid)
 	rec = httptest.NewRecorder()
-	h.TradeSetDetail(rec, req)
-	if !strings.Contains(rec.Body.String(), "Open the group note") {
-		t.Error("sheet should offer the existing group note")
+	h.TradeSetJournal(rec, req)
+	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/journal/group/") {
+		t.Errorf("plain submit -> %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
 

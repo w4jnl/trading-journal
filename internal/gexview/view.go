@@ -26,9 +26,9 @@ var HistoryStart = time.Date(2026, 7, 30, 0, 0, 0, 0, time.UTC)
 // grid runs 09:40-16:05 ET and the closing row is the 16:05 one. Sessions
 // before it came from the delayed Cboe feed on a 09:50-16:30 grid. A plain
 // DATE like HistoryStart, read in ET. The engine does not publish its grid,
-// so the day is pinned here; it must name the engine's actual first live
-// session.
-var LiveFeedStart = time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
+// so the day is pinned here: 2026-11-20, the first session whose rows carry
+// spot_source live_payload in the engine's archive.
+var LiveFeedStart = time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
 
 // GridSessions caps the scrub slider's window. 60 sessions x up to 78 slots
 // is a ~50KB inline array; the "as of" picker covers anything older.

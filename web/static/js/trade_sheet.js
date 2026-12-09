@@ -12,7 +12,7 @@
 //     Esc → close
 //     ⌘S / Ctrl-S inside the sheet → submit the journal form
 //   - e → open the note editor (Add note / Edit) and focus it
-//   - The row's journal icon ([data-journal-open]) opens the sheet with the
+//   - The row's journal icon ([data-journal-open="<id>"]) opens the sheet with the
 //     note editor unfolded (/trades/{id}?journal=1); handled in the capture
 //     phase so the row's own hx-get does not fire as well.
 //   - Shortcuts that conflict with typing (j/k/g/n/b/e) are suppressed when
@@ -71,10 +71,16 @@
     document.addEventListener("click", function (e) {
       var btn = e.target.closest && e.target.closest("[data-journal-open]");
       if (!btn) return;
+      // Only an icon that names a trade. A bare marker (the unfolded
+      // editor form once carried one) would turn every click inside the
+      // editor, Save included, into a sheet open for trade "" (a 404) and
+      // swallow the click.
+      var id = btn.getAttribute("data-journal-open");
+      if (!id) return;
       e.stopPropagation();
       e.preventDefault();
-      remember(state, btn.getAttribute("data-journal-open"), false);
-      navigateToTrade(state, btn.getAttribute("data-journal-open"), "?journal=1");
+      remember(state, id, false);
+      navigateToTrade(state, id, "?journal=1");
     }, true);
     document.addEventListener("click", function (e) {
       var trigger = e.target.closest && e.target.closest("[data-trade-id]");
@@ -350,7 +356,10 @@
       }
 
       if (meta && (e.key === "s" || e.key === "S")) {
-        var form = state.content && state.content.querySelector("form[hx-post], form[action]");
+        // The note's form when it is open; the plan row sits above it and
+        // would otherwise be the first form the sheet holds.
+        var form = state.content && (state.content.querySelector("form.journal-form:not([hidden])") ||
+          state.content.querySelector("form[hx-post], form[action]"));
         if (form) {
           e.preventDefault();
           form.requestSubmit ? form.requestSubmit() : form.submit();
@@ -451,7 +460,7 @@
         refreshNavButtons(state);
         // Opened from the row's journal icon: the editor is already shown;
         // put the cursor in it.
-        if (state.content.querySelector("form.journal-form[data-journal-open]")) openNote(state);
+        if (state.content.querySelector("form.journal-form[data-journal-unfolded]")) openNote(state);
       }
     });
   }

@@ -26,6 +26,7 @@
      data-je
      data-scope="{{.Scope}}"
      data-entry-id="{{.EntryID}}"
+     {{- with .DraftKey}} data-draft-key="{{.}}"{{end}}
      data-templates="{{if .Templates}}1{{else}}0{{end}}"
      data-preview-url="/journal/preview"
      data-attach-url="/journal/attachments"
