@@ -182,6 +182,15 @@ func (b *Builder) rebuildOne(ctx context.Context, k Key) (int, error) {
 			entryExecByTrade[e.ID] = b.firstEntryExec(ctx, e.ID)
 		}
 	}
+	// The ids the key's trades carry now, by the fill that opened each. The
+	// replay hands the same id back to the trade the same fill opens again,
+	// so a rebuild (a new fill, a CSV superseding mail rows, a reconcile
+	// edit) does not renumber what an open page, the phone or an API client
+	// holds. Read before the delete empties the junction table.
+	prior, err := b.priorTradeIDs(ctx, k)
+	if err != nil {
+		return 0, err
+	}
 	if err := b.Queries.DeleteTradesForAccountSymbol(ctx, models.DeleteTradesForAccountSymbolParams{
 		AccountID: k.AccountID,
 		Symbol:    k.Symbol,
@@ -214,15 +223,15 @@ func (b *Builder) rebuildOne(ctx context.Context, k Key) (int, error) {
 	}
 	// If ErrNoRows, instrument is the zero value — multiplier is nil, P&L stays NULL.
 
-	closed, err := b.replay(ctx, k, fills, account, instrument)
+	closed, err := b.replay(ctx, k, fills, account, instrument, prior)
 	if err != nil {
 		return 0, err
 	}
 
 	// Re-link the journal entries we detached up top. The identity that
 	// survives a rebuild is the fill that OPENED the trade: execution ids are
-	// stable while trade ids are not, and a fill is the entry of exactly one
-	// trade. entry_time alone is ambiguous whenever two trades open in the
+	// stable, trade ids follow them (priorTradeIDs), and a fill is the entry
+	// of exactly one trade. entry_time alone is ambiguous whenever two trades open in the
 	// same second (one-second CSV timestamps; a sell@T that flips into a new
 	// position at the same T) - it used to attach a note to whichever trade
 	// happened to sort first. When the opening fill no longer opens a trade
@@ -363,7 +372,7 @@ type tradeAccum struct {
 	opened models.Execution
 }
 
-func (b *Builder) replay(ctx context.Context, k Key, fills []models.Execution, account models.Account, inst models.Instrument) (int, error) {
+func (b *Builder) replay(ctx context.Context, k Key, fills []models.Execution, account models.Account, inst models.Instrument, prior *priorIDs) (int, error) {
 	var openLots []lot
 	var trade *tradeAccum
 	closed := 0
@@ -452,7 +461,7 @@ func (b *Builder) replay(ctx context.Context, k Key, fills []models.Execution, a
 		}
 
 		if len(openLots) == 0 {
-			if err := b.emitTrade(ctx, k, trade, inst, versions); err != nil {
+			if err := b.emitTrade(ctx, k, trade, inst, versions, prior); err != nil {
 				return closed, err
 			}
 			closed++
@@ -565,11 +574,14 @@ func commissionForLegs(entries, exits []fillUse, versions []rateVersion) *float6
 	return &total
 }
 
-func (b *Builder) emitTrade(ctx context.Context, k Key, ta *tradeAccum, inst models.Instrument, versions []rateVersion) error {
+func (b *Builder) emitTrade(ctx context.Context, k Key, ta *tradeAccum, inst models.Instrument, versions []rateVersion, prior *priorIDs) error {
 	entryAgg := aggregateByExec(ta.entries)
 	exitAgg := aggregateByExec(ta.exits)
 
 	entryTotal, entryWeighted, entryFirst := summarize(ta.entries, true)
+	// The trade keeps the id it had when the same fill opened it before; a
+	// trade this fill did not open before gets a fresh one.
+	id := prior.take(openingExec(ta.entries), entryFirst)
 	exitTotal, exitWeighted, exitLast := summarize(ta.exits, false)
 	avgEntry := entryWeighted / entryTotal
 	avgExit := exitWeighted / exitTotal
@@ -584,6 +596,7 @@ func (b *Builder) emitTrade(ctx context.Context, k Key, ta *tradeAccum, inst mod
 	exitPricePtr := avgExit
 
 	row, err := b.Queries.CreateTrade(ctx, models.CreateTradeParams{
+		ID:         id,
 		AccountID:  k.AccountID,
 		Symbol:     k.Symbol,
 		SymbolRoot: inst.SymbolRoot, // safe: fills[0].SymbolRoot guarantees this
@@ -655,6 +668,88 @@ func summarize(uses []fillUse, wantFirst bool) (totalQty, weighted float64, t ti
 		}
 	}
 	return
+}
+
+// openingExec is the fill that opened a trade: the entry-role fill with the
+// earliest exec_time (lowest id on a tie), the same order
+// FirstEntryExecutionForTrade and ListTradeOpeningFillsForAccountSymbol
+// read it back in.
+func openingExec(entries []fillUse) int64 {
+	var best fillUse
+	for i, u := range entries {
+		if i == 0 || u.time.Before(best.time) || (u.time.Equal(best.time) && u.execID < best.execID) {
+			best = u
+		}
+	}
+	return best.execID
+}
+
+// priorIDs maps the trades a rebuild is about to replace to their ids, by
+// opening fill and, as the fallback for a key whose fills were re-imported
+// under new execution ids (a CSV superseding mail rows), by entry time. An
+// id is handed out at most once; a trade whose opening fill opens nothing
+// in the replay retires its id. Every other trade gets the next id above
+// the table's maximum and above every retired id, allocated here rather
+// than by SQLite: a NULL-id insert would reuse the highest deleted rowid,
+// handing a retired id to a different trade, and would collide with a
+// trade reclaiming its own id after it.
+type priorIDs struct {
+	byExec map[int64]int64
+	byTime map[int64]int64 // entry_time (unix nanos) -> id, unique times only
+	used   map[int64]bool
+	next   int64
+}
+
+// priorTradeIDs reads the key's current trades and their opening fills.
+func (b *Builder) priorTradeIDs(ctx context.Context, k Key) (*priorIDs, error) {
+	rows, err := b.Queries.ListTradeOpeningFillsForAccountSymbol(ctx, models.ListTradeOpeningFillsForAccountSymbolParams{
+		AccountID: k.AccountID,
+		Symbol:    k.Symbol,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list opening fills: %w", err)
+	}
+	maxID, err := b.Queries.MaxTradeID(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("max trade id: %w", err)
+	}
+	p := &priorIDs{byExec: map[int64]int64{}, byTime: map[int64]int64{}, used: map[int64]bool{}, next: maxID + 1}
+	seen := map[int64]bool{}
+	dupTime := map[int64]bool{}
+	for _, r := range rows {
+		if seen[r.TradeID] {
+			continue // rows are ordered earliest fill first per trade
+		}
+		seen[r.TradeID] = true
+		if r.TradeID >= p.next {
+			p.next = r.TradeID + 1
+		}
+		p.byExec[r.ExecutionID] = r.TradeID
+		t := r.EntryTime.UnixNano()
+		if _, dup := p.byTime[t]; dup || dupTime[t] {
+			delete(p.byTime, t)
+			dupTime[t] = true
+			continue
+		}
+		p.byTime[t] = r.TradeID
+	}
+	return p, nil
+}
+
+// take returns the id the trade opened by execID (or, failing that, the one
+// trade that opened at entryTime) carried before, once; a fresh id above
+// everything seen when there is none left to give.
+func (p *priorIDs) take(execID int64, entryTime time.Time) *int64 {
+	id, ok := p.byExec[execID]
+	if !ok {
+		id, ok = p.byTime[entryTime.UnixNano()]
+	}
+	if !ok || p.used[id] {
+		id = p.next
+		p.next++
+	}
+	p.used[id] = true
+	return &id
 }
 
 // firstEntryExec returns the execution id that opened tradeID, or 0 when the

@@ -7,6 +7,7 @@ built against it carries the same marketing version.
 
 ### Server
 
+- Trade ids no longer change on every rebuild. A new fill, a CSV superseding mail fills or a reconcile edit replays the FIFO for that account and contract, and until now every trade of that contract came back under a new id: a note being written on a trade got "trade not found" at Save when a fill landed meanwhile, the trades page fell back to its "click to refresh" toast after every fill, and the phone app and MCP clients lost any trade id they held. The rebuilt trade now keeps the id of the trade the same fill opened before (entry time as the fallback when the fill itself was re-imported); only a genuinely new or re-paired trade gets a new id. Copy sets keep their id while their first member trade is the same.
 - The MotiveWave fill address on Settings can be typed as well as generated: any plain address is accepted (lower-cased, refused when another user has it), so a trader whose relay feeds two instances, say production and a dev copy, gives both the same address and is named on both.
 - The GEX banner condenses the engine's health report instead of relaying it word for word: exception wrappers and vendor URLs go, markets with the same fact are grouped ("fetch failed (403 Forbidden): NDX, QQQ, SPX, SPY"), ages read as hours or minutes. The engine's own words stay on the banner's hover title and in the debug log.
 

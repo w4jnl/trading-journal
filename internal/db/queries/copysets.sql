@@ -29,11 +29,31 @@ ORDER BY tsm.set_id, t.entry_time, t.id;
 DELETE FROM trade_sets WHERE user_id = ?;
 
 -- name: InsertTradeSet :one
-INSERT INTO trade_sets (user_id, cluster_key, symbol_root, direction, entry_time, exit_time,
+-- id is normally NULL (next rowid). The rebuild passes the id a set carried
+-- before so set ids stay stable while its first member trade is the same
+-- (see ListTradeSetFirstMembersForUser).
+INSERT INTO trade_sets (id, user_id, cluster_key, symbol_root, direction, entry_time, exit_time,
                         members, accounts, qty, entry_avg, entry_spread, exit_avg,
                         gross_pnl, commission, net_pnl)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (sqlc.narg('id'), sqlc.arg('user_id'), sqlc.arg('cluster_key'), sqlc.arg('symbol_root'), sqlc.arg('direction'), sqlc.arg('entry_time'), sqlc.arg('exit_time'),
+        sqlc.arg('members'), sqlc.arg('accounts'), sqlc.arg('qty'), sqlc.arg('entry_avg'), sqlc.arg('entry_spread'), sqlc.arg('exit_avg'),
+        sqlc.arg('gross_pnl'), sqlc.arg('commission'), sqlc.arg('net_pnl'))
 RETURNING id;
+
+-- name: MaxTradeSetID :one
+-- Same role as MaxTradeID: new sets take ids above every id ever used.
+SELECT CAST(COALESCE(MAX(id), 0) AS INTEGER) FROM trade_sets;
+
+-- name: ListTradeSetFirstMembersForUser :many
+-- Each set of the user with its lowest member trade id: the identity a set
+-- keeps across rebuilds now that trade ids are stable. Read before
+-- DeleteTradeSetsForUser so the rebuilt set with the same first member is
+-- inserted under the same id.
+SELECT s.id AS set_id, CAST(MIN(m.trade_id) AS INTEGER) AS first_trade_id
+FROM trade_sets s
+JOIN trade_set_members m ON m.set_id = s.id
+WHERE s.user_id = ?
+GROUP BY s.id;
 
 -- name: InsertTradeSetMember :exec
 INSERT INTO trade_set_members (trade_id, set_id) VALUES (?, ?);
