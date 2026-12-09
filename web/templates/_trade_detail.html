@@ -115,39 +115,23 @@
     </div>
   {{end}}
 
-  <form hx-post="/trades/{{$.TradeID}}/journal"
-        hx-target="#trade-sheet-content"
-        hx-swap="innerHTML"
-        hx-encoding="application/x-www-form-urlencoded"
-        class="journal-form"{{if not $.JournalOpen}} hidden{{end}}{{if $.JournalOpen}} data-journal-unfolded{{end}}>
-    <div class="row-sm" style="margin-bottom: 8px; gap: 20px; align-items: flex-start; flex-wrap: wrap;">
-      <div>
-        <span class="label" style="margin-right: 4px;">Tag</span>
-        {{template "tag_picker" (dict "Tag" $.JournalTag "Suggested" $.Suggestions)}}
-      </div>
-      {{template "strategy_picker" (dict "Strategies" $.Strategies "StrategyID" $.StrategyID "Suggested" $.Suggestions)}}
-      {{template "label_picker" (dict "Kind" "mistake" "Title" "Mistakes" "Options" (labelOptions "mistake") "Selected" $.Mistakes "Suggested" $.Suggestions)}}
-      {{template "label_picker" (dict "Kind" "emotion" "Title" "Emotions" "Options" (labelOptions "emotion") "Selected" $.Emotions "Suggested" $.Suggestions)}}
-    {{template "ai_suggest_hint" $.Suggestions}}
-      {{template "checklist_picker" (dict "Blocks" $.Checklists "Checked" $.Checked "StrategyID" $.StrategyID)}}
-    </div>
-    {{template "journal_editor" (dict
-      "Body"        $.JournalBody
-      "Name"        "body"
-      "Scope"       "trade"
-      "EntryID"     $.JournalEntryID
-      "DraftKey"    (printf "trade:%d" $.TradeID)
-      "Placeholder" "What did you see, do, feel about this trade? Paste a chart screenshot or apply a template."
-      "Templates"   true
-      "Mode"        "single"
-      "MinHeight"   "160px"
-    )}}
-    <div class="row mt-8">
-      <button type="submit" class="btn btn--primary">Save</button>
-      <button type="button" class="btn btn--ghost btn--sm" data-journal-cancel>Cancel</button>
-      <span class="muted" style="font-size: 11px;">⌘S to save</span>
-    </div>
-  </form>
+  {{template "journal_sheet_form" (dict
+    "PostURL"     (printf "/trades/%d/journal" $.TradeID)
+    "Scope"       "trade"
+    "EntryID"     $.JournalEntryID
+    "DraftKey"    (printf "trade:%d" $.TradeID)
+    "Body"        $.JournalBody
+    "Tag"         $.JournalTag
+    "StrategyID"  $.StrategyID
+    "Strategies"  $.Strategies
+    "Mistakes"    $.Mistakes
+    "Emotions"    $.Emotions
+    "Checklists"  $.Checklists
+    "Checked"     $.Checked
+    "Suggestions" $.Suggestions
+    "Open"        $.JournalOpen
+    "Placeholder" "What did you see, do, feel about this trade? Paste a chart screenshot or apply a template."
+  )}}
 
   {{if .AssignedStrategy}}{{template "strategy_card" .AssignedStrategy}}{{end}}
 </section>

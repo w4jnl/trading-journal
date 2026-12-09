@@ -78,33 +78,55 @@
   </table>
 </div>
 
-<div class="row-sm" style="margin: 16px 0 6px; align-items: center; gap: 10px; flex-wrap: wrap;">
-  <h3 style="margin: 0; font-size: 14px;">Journal</h3>
-  {{if .HasGroup}}
-    <a class="btn btn--secondary btn--sm" href="/journal/group/{{.GroupID}}?back={{.Back}}">Open the group note</a>
-    <span class="muted" style="font-size: 12px;">one note for the whole set</span>
-  {{else}}
-    <form hx-post="/trades/sets/{{.SetID}}/journal" hx-swap="none" style="display: inline;">
-      <button type="submit" class="btn btn--primary btn--sm">Journal this set</button>
-    </form>
-    <span class="muted" style="font-size: 12px;">creates one group note covering every account's trade</span>
-  {{end}}
-  {{template "ai_analyze_button" (dict "URL" (printf "/ai/set/%d" .SetID) "Analyzed" (aiAnalyzed .GroupBody) "Spin" "ai-set-spin" "What" "set" "Target" "#trade-sheet-content" "Pending" .AIPending "Poll" (printf "/ai/review/%d?then=set&set=%d" .GroupID .SetID))}}
-</div>
-{{with .AIError}}<div class="flash error" role="alert">AI review failed: {{.}}</div>{{else}}{{if eq .Flash "analyzed"}}<div class="flash saved">✨ AI review added to the group note.</div>{{end}}{{end}}
-{{if .GroupBody}}
-<div class="set-note">
-  {{if or .GroupTag .GroupMistakes .GroupEmotions .GroupSuggestions}}
-  <div class="journal-view__bar">
-    {{if .GroupTag}}<span class="pill journal-view__tag tag-{{.GroupTag}}">{{.GroupTag}}</span>{{end}}
-    {{range .GroupMistakes}}<span class="pill label-pill label-pill--mistake" title="Mistake">{{labelName "mistake" .}}</span>{{end}}
-    {{range .GroupEmotions}}<span class="pill label-pill label-pill--emotion" title="Emotion">{{labelName "emotion" .}}</span>{{end}}
-    {{template "ai_suggestions" (dict "Items" .GroupSuggestions "EntryID" .GroupID "Then" (printf "set:%d" .SetID) "Target" "#trade-sheet-content")}}
+{{/* The set's note is one group entry over every member trade, edited here
+     the way a trade's note is edited in its sheet: a saved note shows as a
+     read-only view with Edit, a missing one as "Journal this set", the
+     editor folded until asked (journal_view.js) or until the row's journal
+     icon asked for it (JournalOpen). "Open the group note" is the full
+     page. */}}
+<section class="{{if .AIPending}}journal-entry--locked{{end}}" data-journal-entry style="margin-top: 16px;">
+  <div class="row-sm" style="justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap;">
+    <div class="row-sm" style="gap: 8px; align-items: center; flex-wrap: wrap;">
+      <h3 style="margin: 0; font-size: 14px;">Journal</h3>
+      {{if .HasGroup}}{{template "id_ref" (dict "Label" "Entry" "ID" .GroupID)}}{{end}}
+      {{template "ai_analyze_button" (dict "URL" (printf "/ai/set/%d" .SetID) "Analyzed" (aiAnalyzed .GroupBody) "Spin" "ai-set-spin" "What" "set" "Target" "#trade-sheet-content" "Pending" .AIPending "Poll" (printf "/ai/review/%d?then=set&set=%d" .GroupID .SetID))}}
+      {{if .HasGroup}}<a class="btn btn--ghost btn--sm" href="/journal/group/{{.GroupID}}?back={{.Back}}" title="The note on its own page">Open the group note</a>{{end}}
+    </div>
+    <span class="muted" style="font-size: 11px;">One note for every account's trade. Empty body deletes it.</span>
   </div>
+  {{if eq .Flash "saved"}}<div class="flash saved">Saved.</div>{{end}}
+  {{if eq .Flash "deleted"}}<div class="flash deleted">Note deleted (body was empty).</div>{{end}}
+  {{if eq .Flash "empty"}}<div class="flash empty">Nothing to save — body was empty.</div>{{end}}
+  {{with .AIError}}<div class="flash error" role="alert">AI review failed: {{.}}</div>{{else}}{{if eq .Flash "analyzed"}}<div class="flash saved">✨ AI review added to the group note.</div>{{end}}{{end}}
+  {{if .AIPending}}{{template "ai_review_lock"}}{{end}}
+  {{if .GroupBody}}
+    {{if .JournalOpen}}<div hidden data-journal-view>{{end}}
+    {{template "journal_view" (dict "Body" .GroupBody "Tag" .GroupTag "ID" .GroupID "Mistakes" .GroupMistakes "Emotions" .GroupEmotions "Checklist" .Checklist "Suggestions" .GroupSuggestions "LabelSrc" .LabelSrc "TagSrc" .TagSrc "SuggestThen" (printf "set:%d" .SetID) "SuggestTarget" "#trade-sheet-content")}}
+    {{if .JournalOpen}}</div>{{end}}
+  {{else}}
+    <div class="journal-view journal-view--empty" data-journal-view{{if .JournalOpen}} hidden{{end}}>
+      <span class="muted">No note on this set yet.</span>
+      <button type="button" class="btn btn--primary btn--sm" data-journal-edit title="One group note covering every account's trade (e)">Journal this set</button>
+    </div>
   {{end}}
-  <div class="markdown-preview">{{markdown .GroupBody}}</div>
-</div>
-{{end}}
+  {{template "journal_sheet_form" (dict
+    "PostURL"     (printf "/trades/sets/%d/journal" .SetID)
+    "Scope"       "group"
+    "EntryID"     .GroupID
+    "DraftKey"    (printf "set:%d" .SetID)
+    "Body"        .GroupBody
+    "Tag"         .GroupTag
+    "StrategyID"  .StrategyID
+    "Strategies"  .Strategies
+    "Mistakes"    .GroupMistakes
+    "Emotions"    .GroupEmotions
+    "Checklists"  .Checklists
+    "Checked"     .Checked
+    "Suggestions" .GroupSuggestions
+    "Open"        .JournalOpen
+    "Placeholder" "What did you see, do, feel about this decision? One note covers every account's trade."
+  )}}
+</section>
 
 {{if .ChartEnabled}}
 <div class="trade-chart" data-chart-endpoint="{{.ChartEndpoint}}" data-chart-cached="{{.ChartCached}}"></div>

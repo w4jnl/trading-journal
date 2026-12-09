@@ -686,39 +686,57 @@ func (h *Handlers) renderSetDetail(w http.ResponseWriter, r *http.Request, flash
 		best, worst = nil, nil // every account got the same fill
 	}
 	plan := planOf(members, pointValue)
+	strategies, err := h.Queries.ListStrategies(ctx, userID(ctx))
+	if err != nil {
+		h.serverError(w, fmt.Errorf("list strategies: %w", err))
+		return
+	}
+	// The group note is edited in the sheet the way a trade's note is
+	// (journal_sheet_form): the same pickers, the same helpers, keyed by the
+	// group entry (0 without one: every helper answers empty). The row's
+	// journal icon asks for the editor unfolded.
+	checklists, checked := h.checklistData(ctx, groupID)
+	mistakes, emotions := h.entryLabels(ctx, groupID)
 	data := map[string]any{
-		"Set":           unit,
-		"SetID":         id,
-		"Members":       members,
-		"BestFill":      best,
-		"WorstFill":     worst,
-		"TickSize":      tick,
-		"Plan":          plan,
-		"HasGroup":      hasGroup,
-		"GroupID":       groupID,
-		"ChartEnabled":  h.chartShow(linked),
-		"ChartEndpoint": fmt.Sprintf("/charts/set/%d", id),
-		"ChartCached":   h.chartCached(ctx, linked),
-		"Back":          hxPageURL(r, "/trades?view=sets"),
-		"Flash":         flash,
-		"GroupBody":     "", // a string for aiAnalyzed even without a note
+		"Set":              unit,
+		"SetID":            id,
+		"Members":          members,
+		"BestFill":         best,
+		"WorstFill":        worst,
+		"TickSize":         tick,
+		"Plan":             plan,
+		"HasGroup":         hasGroup,
+		"GroupID":          groupID,
+		"ChartEnabled":     h.chartShow(linked),
+		"ChartEndpoint":    fmt.Sprintf("/charts/set/%d", id),
+		"ChartCached":      h.chartCached(ctx, linked),
+		"Back":             hxPageURL(r, "/trades?view=sets"),
+		"Flash":            flash,
+		"GroupBody":        "", // a string for aiAnalyzed even without a note
+		"GroupTag":         "",
+		"GroupMistakes":    mistakes,
+		"GroupEmotions":    emotions,
+		"GroupSuggestions": h.entrySuggestions(ctx, groupID),
+		"JournalOpen":      r.Method == http.MethodGet && r.URL.Query().Get("journal") == "1",
+		"Strategies":       strategies,
+		"StrategyID":       int64(0),
+		"Checklists":       checklists,
+		"Checked":          checked,
+		"Checklist":        h.entryChecklist(ctx, groupID),
+		"LabelSrc":         h.labelSources(ctx, groupID),
+		"TagSrc":           "",
+		"AIPending":        false,
 	}
 	if hasGroup {
 		data["AIPending"] = h.AIReviews.EntryPending(groupID)
 		data["AIError"] = h.aiReviewError(r, groupID)
-	}
-	// The group note shows in the sheet, so a set review reads where it was
-	// asked for.
-	if hasGroup {
 		if e, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: groupID, UserID: userIDPtr(ctx)}); err == nil {
 			data["GroupBody"] = e.Body
 			if e.Tag != nil {
 				data["GroupTag"] = *e.Tag
 			}
-			data["GroupSuggestions"] = h.entrySuggestions(ctx, groupID)
-			if labels, err := h.journalSvc().EntryLabels(ctx, userID(ctx), groupID); err == nil {
-				data["GroupMistakes"], data["GroupEmotions"] = labels[journal.KindMistake], labels[journal.KindEmotion]
-			}
+			data["TagSrc"] = sourceOf(e.TagSource)
+			data["StrategyID"] = strategyIDValue(e.StrategyID)
 		}
 	}
 	h.renderPartial(w, "_set_detail.html", "set_detail", data)
@@ -753,8 +771,11 @@ func (h *Handlers) ensureSetGroup(ctx context.Context, setID int64, body string)
 	return e.ID, nil
 }
 
-// TradeSetJournal handles POST /trades/sets/{id}/journal: opens the set's
-// group note, creating it when none covers these trades yet.
+// TradeSetJournal handles POST /trades/sets/{id}/journal: saves the set's
+// group note from the sheet's editor, creating the note over every member
+// trade when none covers them yet. Empty body deletes an existing note and
+// creates nothing (the trade sheet's rule). An HTMX request gets the
+// refreshed sheet; a plain submit lands on the note's page.
 func (h *Handlers) TradeSetJournal(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -762,26 +783,70 @@ func (h *Handlers) TradeSetJournal(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	eid, err := h.ensureSetGroup(ctx, id, "")
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	body := strings.TrimSpace(r.FormValue("body"))
+	if _, err := h.Queries.GetTradeSet(ctx, models.GetTradeSetParams{ID: id, UserID: userID(ctx)}); err != nil {
+		http.Error(w, "set not found", http.StatusNotFound)
+		return
+	}
+	eid, hasGroup, err := h.setGroupID(ctx, id)
 	if err != nil {
-		var ve apiValidationError
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			http.Error(w, "set not found", http.StatusNotFound)
-		case errors.As(err, &ve):
-			http.Error(w, ve.Msg, http.StatusBadRequest)
-		default:
-			h.serverError(w, fmt.Errorf("set group: %w", err))
+		h.serverError(w, fmt.Errorf("find set group: %w", err))
+		return
+	}
+	flash := string(journal.OutcomeEmpty)
+	if hasGroup || body != "" {
+		if !hasGroup {
+			eid, err = h.ensureSetGroup(ctx, id, "")
+			if err != nil {
+				var ve apiValidationError
+				switch {
+				case errors.Is(err, sql.ErrNoRows):
+					http.Error(w, "set not found", http.StatusNotFound)
+				case errors.As(err, &ve):
+					http.Error(w, ve.Msg, http.StatusBadRequest)
+				default:
+					h.serverError(w, fmt.Errorf("set group: %w", err))
+				}
+				return
+			}
 		}
-		return
+		mistakes, emotions := labelFields(r)
+		out, err := h.journalSvc().SaveGroup(ctx, userID(ctx), eid, journal.Fields{
+			Body: body, Tag: parseTag(r.FormValue("tag")), StrategyID: h.parseStrategyID(r),
+			Mistakes: mistakes, Emotions: emotions, Checks: checkFields(r),
+		})
+		if err != nil {
+			h.saveFailed(w, "save set journal", err)
+			return
+		}
+		flash = string(out)
 	}
-	target := fmt.Sprintf("/journal/group/%d?back=%s", eid, url.QueryEscape(hxPageURL(r, "/trades?view=sets")))
 	if r.Header.Get("HX-Request") == "true" {
-		w.Header().Set("HX-Redirect", target)
-		w.WriteHeader(http.StatusOK)
+		h.renderSetDetail(w, r, flash)
 		return
 	}
-	http.Redirect(w, r, target, http.StatusSeeOther)
+	if flash == string(journal.OutcomeDeleted) || flash == string(journal.OutcomeEmpty) {
+		http.Redirect(w, r, "/trades?view=sets&flash="+flash, http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/journal/group/%d?flash=%s&back=%s", eid, flash, url.QueryEscape(hxPageURL(r, "/trades?view=sets"))), http.StatusSeeOther)
+}
+
+// setGroupID finds the group note covering the set's member trades.
+func (h *Handlers) setGroupID(ctx context.Context, setID int64) (int64, bool, error) {
+	rows, err := h.loadSetRows(ctx, setID)
+	if err != nil {
+		return 0, false, fmt.Errorf("load set members: %w", err)
+	}
+	ids := make([]int64, 0, len(rows))
+	for _, m := range rows {
+		ids = append(ids, m.ID)
+	}
+	return h.journalSvc().FindGroupForTrades(ctx, userID(ctx), ids)
 }
 
 // ChartSet serves the chart for a set: every member's markers on one panel.
