@@ -53,10 +53,12 @@
       saved: ta.value,
     };
 
-    // Draft identity: stable per entry (id), or per page for brand-new
-    // entries (the day/week/trade path uniquely names the surface).
+    // Draft identity: stable per entry (id); for a brand-new entry the
+    // surface's own key (data-draft-key: the trade sheet names its trade,
+    // so a draft typed on one trade is never offered on another), else the
+    // page path (the day and week pages uniquely name their entry).
     ctx.draftKey = "tj-draft:" + ctx.scope + ":" +
-      (ctx.entryId && ctx.entryId !== "0" ? ctx.entryId : location.pathname);
+      (ctx.entryId && ctx.entryId !== "0" ? ctx.entryId : (root.dataset.draftKey || location.pathname));
     offerDraftRestore(ctx);
 
     // Initial preview render.

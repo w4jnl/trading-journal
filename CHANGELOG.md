@@ -9,6 +9,7 @@ built against it carries the same marketing version.
 
 - The MotiveWave fill address on Settings can be typed as well as generated: any plain address is accepted (lower-cased, refused when another user has it), so a trader whose relay feeds two instances, say production and a dev copy, gives both the same address and is named on both.
 - The GEX banner condenses the engine's health report instead of relaying it word for word: exception wrappers and vendor URLs go, markets with the same fact are grouped ("fetch failed (403 Forbidden): NDX, QQQ, SPX, SPY"), ages read as hours or minutes. The engine's own words stay on the banner's hover title and in the debug log.
+- Saving a note in the trade sheet opened from a row's journal icon works again. Since 2.14.0 the unfolded editor form carried the same marker as the icon, so the sheet's click handler took every click inside the editor, Save included, for an icon click, swallowed it and asked the server for a trade with no id ("Error 404"). Opening the sheet by clicking the row and pressing e was unaffected. The editor's unsaved draft for a trade without a note is now kept per trade instead of per page, so a draft typed on one trade is no longer offered on every other trade of the list.
 
 ### App
 
