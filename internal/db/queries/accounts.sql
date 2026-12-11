@@ -89,6 +89,13 @@ WHERE import_source = sqlc.arg(import_source)
 UPDATE accounts SET needs_setup = 0
 WHERE id = ? AND user_id = ? AND needs_setup = 1 AND firm IS NOT NULL AND type IS NOT NULL;
 
+-- name: ConfirmAllAccounts :execrows
+-- The Confirm-all button on the accounts page: acknowledges every
+-- auto-created account of the user whose firm and type are set. A row still
+-- missing one of them keeps its flag.
+UPDATE accounts SET needs_setup = 0
+WHERE user_id = ? AND needs_setup = 1 AND firm IS NOT NULL AND type IS NOT NULL;
+
 -- name: ListAccountLastFills :many
 -- The newest fill per account of the user, for the "last fill" column on
 -- /accounts and its sort. Accounts without fills are absent. SQLite's bare

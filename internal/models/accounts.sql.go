@@ -31,6 +31,22 @@ func (q *Queries) ConfirmAccount(ctx context.Context, arg ConfirmAccountParams) 
 	return result.RowsAffected()
 }
 
+const confirmAllAccounts = `-- name: ConfirmAllAccounts :execrows
+UPDATE accounts SET needs_setup = 0
+WHERE user_id = ? AND needs_setup = 1 AND firm IS NOT NULL AND type IS NOT NULL
+`
+
+// The Confirm-all button on the accounts page: acknowledges every
+// auto-created account of the user whose firm and type are set. A row still
+// missing one of them keeps its flag.
+func (q *Queries) ConfirmAllAccounts(ctx context.Context, userID int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, confirmAllAccounts, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const createAccount = `-- name: CreateAccount :one
 INSERT INTO accounts (
     user_id, name, firm, import_source, account_ref, type, currency, needs_setup, commission_source

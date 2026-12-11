@@ -9,6 +9,7 @@
 {{if eq .Flash "saved"}}<div class="flash saved">All changes saved.</div>{{end}}
 {{if eq .Flash "created"}}<div class="flash created">Account created.</div>{{end}}
 {{if eq .Flash "confirmed"}}<div class="flash saved">Account confirmed.</div>{{end}}
+{{if ge .ConfirmedCount 0}}<div class="flash saved">{{if .ConfirmedCount}}Confirmed <span class="num">{{.ConfirmedCount}}</span> account{{if ne .ConfirmedCount 1}}s{{end}}.{{else}}Nothing to confirm: set the firm and type on the remaining rows first, then Save.{{end}}</div>{{end}}
 {{if eq .Flash "createfail"}}<div class="flash error">Could not create account: {{.FlashErr}}</div>{{end}}
 {{if .MWFills}}<div class="flash created">Imported <span class="num">{{.MWFills}}</span> captured MotiveWave email fill{{if ne .MWFills 1}}s{{end}} from the archive — no CSV export needed.</div>{{end}}
 {{if eq .Flash "reassignsame"}}<div class="flash error">Source and target are the same account.</div>{{end}}
@@ -17,7 +18,11 @@
 {{if .RecomputedOK}}<div class="flash saved">Recomputed trades and daily stats for <span class="num">{{.RecomputedOK}}</span> account{{if ne .RecomputedOK 1}}s{{end}}{{if .RecomputedFail}} · <span class="num">{{.RecomputedFail}}</span> failed (see server log){{end}}.</div>{{end}}
 {{if eq .Flash "balanced"}}<div class="flash saved">Balance saved.</div>{{end}}
 {{if eq .Flash "cloned"}}<div class="flash created">Account cloned.</div>{{end}}
-{{if .NeedsConfirm}}<div class="flash created" data-persist><strong><span class="num">{{.NeedsConfirm}}</span> account{{if ne .NeedsConfirm 1}}s{{end}} to confirm</strong> — created by an import or a MotiveWave fill mail and listed first below. Check the name, firm and type, then Save.</div>{{end}}
+{{if .NeedsConfirm}}<div class="flash created" data-persist id="confirm-banner"><strong><span class="num" data-confirm-count>{{.NeedsConfirm}}</span> account{{if ne .NeedsConfirm 1}}s{{end}} to confirm</strong> — created by an import or a MotiveWave fill mail and listed first below. Check the name, firm and type, then Save or Confirm each row.{{if .Confirmable}}
+  <form method="post" action="/accounts/confirm-all" style="display: inline; margin-left: 10px;" data-confirm="Confirm all {{.Confirmable}} account{{if ne .Confirmable 1}}s{{end}} that have a firm and type as yours?">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="btn btn--sm account-confirm" id="confirm-all" title="Confirm every listed account that has its firm and type set; the rest keep their flag">Confirm all{{if ne .Confirmable .NeedsConfirm}} ({{.Confirmable}}){{end}}</button>
+  </form>{{end}}</div>{{end}}
 {{if eq .Flash "refetch-queued"}}<div class="flash saved">Full history re-fetch queued — trades update in the background (existing fills are deduplicated).</div>{{end}}
 {{if eq .Flash "cutover-reset"}}<div class="flash saved">Live-sync cutover moved to now — import a fresh MotiveWave export to backfill the gap; rows after the new cutover stay API-owned.</div>{{end}}
 {{if .FlashErr}}<div class="flash error">{{.FlashErr}}</div>{{end}}
@@ -56,6 +61,7 @@
         </select>
       </label>
       <label class="field"><span class="field-label">Currency</span><input type="text" name="currency" value="USD" style="width: 80px;"></label>
+      <label class="field"><span class="field-label">Opening balance</span><input type="text" name="opening_balance" inputmode="decimal" value="{{.OpeningBalance}}" placeholder="0" style="width: 110px;" title="Booked on the day before today; your default from Settings is filled in"></label>
       <button type="submit" class="btn btn--primary">Create</button>
     </div>
   </form>
@@ -227,7 +233,7 @@
                   <input type="text" name="account_ref" required
                          placeholder="e.g. APEX-100001-11" style="width: 200px;"></label>
                 <label class="field"><span class="field-label">Opening {{$a.Currency}} (optional)</span>
-                  <input type="text" name="balance" inputmode="decimal"
+                  <input type="text" name="balance" inputmode="decimal" value="{{$.OpeningBalance}}"
                          placeholder="50000.00" style="width: 130px;"></label>
                 <button type="submit" class="btn btn--primary btn--sm">Clone</button>
               </form>
@@ -301,7 +307,7 @@
           </td>
           <td>{{if eq $a.NeedsSetup 1}}{{if and $a.Firm $a.Type}}
             {{/* One click acknowledges the auto-created account; Save in Edit mode does the same. */}}
-            <form method="post" action="/accounts/{{$a.ID}}/confirm" style="display: inline;">
+            <form method="post" action="/accounts/{{$a.ID}}/confirm" style="display: inline;" data-account-confirm>
               <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
               <button type="submit" class="btn btn--sm account-confirm" title="Created by an import or a fill mail. Confirm it is yours; check the name, firm and type first.">Confirm</button>
             </form>
@@ -400,6 +406,39 @@
       document.body.appendChild(f);
       f.submit();
     }
+
+    // Confirm posts in the background and marks the row where it stands:
+    // a reload would re-sort the confirmed row out of the "to confirm" group
+    // at the top and scroll the page to its new place. Anything but a clean
+    // 204 falls back to the plain submit, which shows the server's message.
+    document.addEventListener('submit', (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-account-confirm')) return;
+      e.preventDefault();
+      const btn = form.querySelector('button');
+      if (btn) btn.disabled = true;
+      fetch(form.action, {
+        method: 'POST',
+        body: new URLSearchParams(new FormData(form)),
+        headers: { 'Accept': 'application/json' },
+        credentials: 'same-origin',
+      }).then((res) => {
+        if (res.status !== 204) throw new Error('status ' + res.status);
+        const cell = form.closest('td');
+        const row = form.closest('tr');
+        if (cell) cell.innerHTML = '<span class="pill success">ok</span>';
+        if (row) row.classList.remove('account-row--confirm');
+        const banner = document.getElementById('confirm-banner');
+        const count = banner && banner.querySelector('[data-confirm-count]');
+        if (count) {
+          const n = parseInt(count.textContent, 10) - 1;
+          if (n > 0) count.textContent = String(n); else banner.remove();
+        }
+      }).catch(() => {
+        if (btn) btn.disabled = false;
+        form.submit();
+      });
+    });
 
     document.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-action]');

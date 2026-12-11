@@ -3,6 +3,13 @@
 The server and the phone app share one version: a release tag names the server, and the app
 built against it carries the same marketing version.
 
+## Unreleased
+
+### Server
+
+- Accounts: Confirm no longer throws the page to the bottom. The row is confirmed in the background and marked where it stands; it moves out of the "to confirm" group on the next visit. The banner gets a Confirm all button for every listed account that has its firm and type (the rest keep their flag), with the count in the flash.
+- Settings gets a default opening balance for new accounts: an account a CSV import, a MotiveWave fill mail or the New account form creates starts with that balance (an eval's starting balance, say) instead of 0, booked on the day before its first fill as a normal anchor. The New account and Clone forms come prefilled with it; a typed value wins.
+
 ## 2.29.0, 2026-12-11
 
 ### Server

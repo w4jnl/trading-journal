@@ -92,7 +92,8 @@ could not read).
 An e-mail carries no user identity, only the broker account ref, so a fill is booked under
 whichever user already owns that account, whoever it was addressed to. A ref no user owns yet
 becomes a new account the way a CSV import creates one, flagged for confirmation and listed
-first on `/accounts` until the trader saves it. Its owner is found from the message's recipient:
+first on `/accounts` until the trader confirms it (one click per row, or Confirm all), with the
+default opening balance from Settings. Its owner is found from the message's recipient:
 the user whose **fill address** it is (Settings > MotiveWave fill address generates
 `fills-<token>@<mw_email.address_domain>`, or takes any address you type, so two instances
 fed by one MotiveWave can carry the same one; put it in MotiveWave's mail settings as the

@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/w4jnl/trading-journal/internal/auth"
+	"github.com/w4jnl/trading-journal/internal/importer"
 	"github.com/w4jnl/trading-journal/internal/levelmap"
 	"github.com/w4jnl/trading-journal/internal/models"
 )
@@ -165,6 +167,7 @@ func (h *Handlers) renderSettings(w http.ResponseWriter, r *http.Request, newKey
 		"Guardrail":       h.guardrailOn(ctx),
 		"LevelsMarkets":   levelmap.Markets,
 		"LevelsPinned":    h.levelsPinnedSet(ctx),
+		"OpeningBalance":  formatOpeningBalance(importer.DefaultOpeningBalance(ctx, h.Queries, userID(ctx))),
 		"AILanguages":     aiLanguageOptions,
 		"AIProfile":       h.aiProfileSettings(ctx),
 		"AIEnabled":       h.AIJobs != nil,
@@ -377,4 +380,31 @@ func (h *Handlers) apiKeyMutate(w http.ResponseWriter, r *http.Request, del bool
 		return
 	}
 	http.Redirect(w, r, "/settings?flash="+flash, http.StatusSeeOther)
+}
+
+// SettingsOpeningBalanceSave handles POST /settings/opening-balance: the
+// trader's default opening balance for accounts an import, a fill mail or
+// the New account form creates (importer.SeedOpeningBalance). Empty or 0
+// means none: new accounts start at 0 as before.
+func (h *Handlers) SettingsOpeningBalanceSave(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	v := strings.TrimSpace(r.FormValue("balance"))
+	balance := 0.0
+	if v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			http.Redirect(w, r, "/settings?flash=opening-balance-bad#new-accounts", http.StatusSeeOther)
+			return
+		}
+		balance = f
+	}
+	if err := h.Queries.UpsertViewPref(ctx, models.UpsertViewPrefParams{UserID: userID(ctx), Page: importer.OpeningBalancePref, Value: strconv.FormatFloat(balance, 'f', -1, 64), UpdatedAt: time.Now().UTC().Format(time.RFC3339)}); err != nil {
+		h.serverError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/settings?flash=opening-balance#new-accounts", http.StatusSeeOther)
 }

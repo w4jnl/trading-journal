@@ -208,7 +208,7 @@ func (h *Handlers) AccountsClaimEmailRef(w http.ResponseWriter, r *http.Request)
 		http.Redirect(w, r, "/accounts?flash=createfail&err="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
-	if err := importer.SeedOpeningBalance(ctx, h.Queries, h.localTZ(), created.ID, first); err != nil {
+	if err := importer.SeedOpeningBalance(ctx, h.Queries, h.localTZ(), created, first); err != nil {
 		h.serverError(w, fmt.Errorf("opening balance: %w", err))
 		return
 	}
@@ -478,10 +478,13 @@ func (h *Handlers) AccountsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		return less(accounts[i], accounts[j])
 	})
-	needsConfirm := 0
+	needsConfirm, confirmable := 0, 0
 	for _, a := range accounts {
 		if rank(a) == 0 {
 			needsConfirm++
+			if a.Firm != nil && a.Type != nil {
+				confirmable++ // what Confirm all would clear
+			}
 		}
 	}
 	flashRaw := r.URL.Query().Get("flash")
@@ -491,6 +494,7 @@ func (h *Handlers) AccountsPage(w http.ResponseWriter, r *http.Request) {
 	deletedName := ""
 	recomputedOK := int64(0)
 	recomputedFail := int64(0)
+	confirmedCount := int64(-1) // -1: not a confirm-all flash
 	// "moved=N" / "deleted=NAME" / "recomputed=N[.F]" flashes encode their
 	// payload after '=' so the template can render a specific message. Other
 	// flashes pass through.
@@ -499,6 +503,11 @@ func (h *Handlers) AccountsPage(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(flashRaw, "moved="):
 		if n, err := strconv.ParseInt(flashRaw[len("moved="):], 10, 64); err == nil {
 			movedCount = n
+		}
+		flash = ""
+	case strings.HasPrefix(flashRaw, "confirmed="):
+		if n, err := strconv.ParseInt(flashRaw[len("confirmed="):], 10, 64); err == nil {
+			confirmedCount = n
 		}
 		flash = ""
 	case strings.HasPrefix(flashRaw, "deleted="):
@@ -544,6 +553,9 @@ func (h *Handlers) AccountsPage(w http.ResponseWriter, r *http.Request) {
 		"BackHref":           validBackHref(r),
 		"Accounts":           accounts,
 		"NeedsConfirm":       needsConfirm,
+		"Confirmable":        confirmable,
+		"ConfirmedCount":     confirmedCount,
+		"OpeningBalance":     formatOpeningBalance(importer.DefaultOpeningBalance(ctx, h.Queries, userID(ctx))),
 		"EmailAlerts":        emailAlerts,
 		"CanRetryEmailFills": canRetry && h.MWEmailArchiveDir != "" && h.ImportSvc != nil,
 		"CanClaimEmailFills": h.MWEmailArchiveDir != "" && h.ImportSvc != nil,
@@ -757,6 +769,15 @@ func (h *Handlers) AccountsCreate(w http.ResponseWriter, r *http.Request) {
 	if ref == "" {
 		ref = name
 	}
+	opening := importer.DefaultOpeningBalance(ctx, h.Queries, auth.MustUser(ctx).ID)
+	if v := strings.TrimSpace(r.FormValue("opening_balance")); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			http.Redirect(w, r, "/accounts?flash=createfail&err="+url.QueryEscape("opening balance must be a number"), http.StatusSeeOther)
+			return
+		}
+		opening = f
+	}
 	// import_source: pick the CSV channel a future automated import would
 	// arrive on, so manual + import accounts merge naturally.
 	importSrc := "manual"
@@ -787,9 +808,10 @@ func (h *Handlers) AccountsCreate(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/accounts?flash=createfail&err="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
-	// A balance of 0 from the day before today, so the row shows the
-	// account's P&L at once; the trader anchors the real balance when known.
-	if err := importer.SeedOpeningBalance(ctx, h.Queries, h.localTZ(), created.ID, time.Now()); err != nil {
+	// An opening balance from the day before today, so the row shows the
+	// account's P&L at once: the one typed on the form, else the trader's
+	// default for new accounts (Settings), else 0.
+	if err := importer.SeedOpeningBalanceOf(ctx, h.Queries, h.localTZ(), created.ID, time.Now(), opening); err != nil {
 		h.serverError(w, fmt.Errorf("opening balance: %w", err))
 		return
 	}
@@ -819,12 +841,42 @@ func (h *Handlers) AccountsConfirm(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, fmt.Errorf("confirm account: %w", err))
 		return
 	}
+	// The page's script posts in the background and marks the row itself,
+	// so the list does not re-sort under the trader's eyes (a confirmed row
+	// leaves the "to confirm" group at the top, which used to scroll the
+	// page to its new place). A plain form submit still gets the redirect.
+	background := strings.Contains(r.Header.Get("Accept"), "application/json")
 	if n == 0 {
+		if background {
+			writeJSONError(w, http.StatusConflict, "set the firm and type first, then Save")
+			return
+		}
 		http.Redirect(w, r, "/accounts?flash=createfail&err="+url.QueryEscape("set the firm and type first, then Save")+"#row-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 		return
 	}
 	h.LiveData.Bump(userID(ctx))
-	http.Redirect(w, r, "/accounts?flash=confirmed#row-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+	if background {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	http.Redirect(w, r, "/accounts?flash=confirmed", http.StatusSeeOther)
+}
+
+// AccountsConfirmAll handles POST /accounts/confirm-all, the button in the
+// "accounts to confirm" banner: one click acknowledges every auto-created
+// account of the user whose firm and type are set. Rows still missing one
+// keep their flag and stay in the banner's count.
+func (h *Handlers) AccountsConfirmAll(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	n, err := h.Queries.ConfirmAllAccounts(ctx, userID(ctx))
+	if err != nil {
+		h.serverError(w, fmt.Errorf("confirm all accounts: %w", err))
+		return
+	}
+	if n > 0 {
+		h.LiveData.Bump(userID(ctx))
+	}
+	http.Redirect(w, r, "/accounts?flash=confirmed="+strconv.FormatInt(n, 10), http.StatusSeeOther)
 }
 
 // AccountsClone handles POST /accounts/{id}/clone — creates a new account
@@ -1284,4 +1336,13 @@ func (h *Handlers) AccountsRefetch(w http.ResponseWriter, r *http.Request) {
 	}
 	h.TopstepxSync.EnqueueAccountRefetch(uid, acct.ID)
 	http.Redirect(w, r, "/accounts?flash=refetch-queued", http.StatusSeeOther)
+}
+
+// formatOpeningBalance renders the default opening balance for a form
+// field: empty for 0 (nothing set), else the plain number.
+func formatOpeningBalance(v float64) string {
+	if v == 0 {
+		return ""
+	}
+	return strconv.FormatFloat(v, 'f', -1, 64)
 }
