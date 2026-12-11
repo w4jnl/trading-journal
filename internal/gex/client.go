@@ -44,6 +44,10 @@ var (
 	// unknown param, and an older engine silently ignoring it (detected
 	// by the served width disagreeing with the request).
 	ErrBadBucket = errors.New("gex: bucket width not servable")
+	// ErrNoHistory is the history endpoint's 404: an engine build that
+	// predates GET /v1/history (update 013). The Gamma page hides its
+	// history chart then - it never falls back to one snapshot per point.
+	ErrNoHistory = errors.New("gex: history endpoint unavailable (engine too old?)")
 )
 
 // Options configures a Client.
@@ -440,4 +444,140 @@ func (c *Client) ProfileDetail(ctx context.Context, market string, q ProfileQuer
 		return nil, ErrExpiryUnsupported
 	}
 	return &pd, nil
+}
+
+// Levels fetches GET /v1/levels/{market}: the current state, repriced to the
+// engine's latest mark, in the same shape as a stored Snapshot. The history
+// chart draws it as its last point (update 013: stored rows are never
+// repriced, the live value comes from here). 404 means the engine holds no
+// row for the market yet.
+func (c *Client) Levels(ctx context.Context, market string) (*Snapshot, error) {
+	body, err := c.get(ctx, "/v1/levels/"+url.PathEscape(market), nil, ErrNoSnapshot)
+	if err != nil {
+		return nil, err
+	}
+	var s Snapshot
+	if err := json.Unmarshal(body, &s); err != nil {
+		return nil, fmt.Errorf("gex: decode levels: %w", err)
+	}
+	return &s, nil
+}
+
+// History step values (engine update 013).
+const (
+	HistoryStepGrid    = "grid"    // every stored 5-minute row
+	HistoryStepSession = "session" // one point per session: its closing row
+)
+
+// HistoryQuery bounds a History request. From and To are both set or both
+// zero (the engine 422s one without the other); both zero means the latest
+// session's New York day. Step "" is the engine default, grid. The engine
+// caps grid ranges at 180 days and session ranges at 1100.
+type HistoryQuery struct {
+	From, To time.Time
+	Step     string
+}
+
+// HistoryPoint is one stored row's whole-book net GEX: exactly the value
+// the snapshot at AsOf carries (regime.net_gex_total), never repriced.
+// Degraded rows are served and flagged, so a consumer greys them instead
+// of losing the gap. Kind is provenance.kind ("measured", "recomputed",
+// "reconstructed"; "" on rows before provenance existed) and Vendor names
+// the chain vendor of a row rebuilt after an outage ("databento"), else "".
+type HistoryPoint struct {
+	AsOf        time.Time `json:"as_of"`
+	SessionDate string    `json:"session_date"`
+	NetGexTotal *float64  `json:"net_gex_total"`
+	SpotIndex   *float64  `json:"spot_index"`
+	Degraded    bool      `json:"degraded"`
+	Kind        string    `json:"kind"`
+	Vendor      string    `json:"vendor"`
+}
+
+// HistoryBreak is the first session after a boundary the series is not
+// comparable across (today: the Cboe-delayed to real-time IBKR feed switch),
+// listed only when the requested range crosses it.
+type HistoryBreak struct {
+	SessionDate string `json:"session_date"`
+	Reason      string `json:"reason"`
+}
+
+// History is GET /v1/history/{market} (engine update 013): net GEX as a
+// series. Unit is "usd_per_1pct", dollars of gamma per 1% move over the
+// served book; ES and NQ read the blend view, SPX and NDX the index view.
+type History struct {
+	Market string         `json:"market"`
+	View   string         `json:"view"`
+	Unit   string         `json:"unit"`
+	Step   string         `json:"step"`
+	From   time.Time      `json:"from"`
+	To     time.Time      `json:"to"`
+	Points []HistoryPoint `json:"points"`
+	Breaks []HistoryBreak `json:"breaks"`
+}
+
+// History fetches the net GEX series for market. A 404 is ErrNoHistory (an
+// engine without the endpoint); the engine's 422s (naive or one-sided
+// range, unknown step, range over the cap) come back as plain errors
+// carrying its detail.
+func (c *Client) History(ctx context.Context, market string, q HistoryQuery) (*History, error) {
+	if q.From.IsZero() != q.To.IsZero() {
+		return nil, fmt.Errorf("gex: history needs both from and to, or neither")
+	}
+	vals := url.Values{}
+	if !q.From.IsZero() {
+		vals.Set("from", q.From.UTC().Format(time.RFC3339Nano))
+		vals.Set("to", q.To.UTC().Format(time.RFC3339Nano))
+	}
+	if q.Step != "" {
+		vals.Set("step", q.Step)
+	}
+	body, err := c.get(ctx, "/v1/history/"+url.PathEscape(market), vals, ErrNoHistory)
+	if err != nil {
+		return nil, err
+	}
+	var h History
+	if err := json.Unmarshal(body, &h); err != nil {
+		return nil, fmt.Errorf("gex: decode history: %w", err)
+	}
+	return &h, nil
+}
+
+// get performs one authenticated GET and returns the 200 body. 401/403 is
+// ErrUnauthorized, 404 is notFound (the caller's sentinel for that
+// endpoint), anything else an error quoting the start of the body. The
+// body cap is generous: 180 days of grid history is about 1.5 MB.
+func (c *Client) get(ctx context.Context, path string, vals url.Values, notFound error) ([]byte, error) {
+	u := c.baseURL + path
+	if len(vals) > 0 {
+		u += "?" + vals.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, fmt.Errorf("gex: build request: %w", err)
+	}
+	req.Header.Set("Accept", "application/json")
+	if c.apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("gex request: %w", err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return body, nil
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return nil, ErrUnauthorized
+	case http.StatusNotFound:
+		return nil, notFound
+	default:
+		snippet := body
+		if len(snippet) > 256 {
+			snippet = snippet[:256]
+		}
+		return nil, fmt.Errorf("gex: status %d: %s", resp.StatusCode, strings.TrimSpace(string(snippet)))
+	}
 }

@@ -217,6 +217,27 @@
   </div>
 </div>
 
+{{/* Net GEX over the last sessions (engine update 013). Hidden until
+     gex-history.js has the series: an engine without /v1/history answers
+     404 and the card simply never shows - the page must not wait on it. */}}
+<div class="card mb-16" id="gx-history-card" style="display: none;">
+  <div class="card-title" style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+    <span style="flex: 1 1 auto;">Net GEX history — {{.Market}} · $ per 1% move <span id="gx-history-when" class="muted" style="font-weight: 400;"></span></span>
+    <span class="gex-ladder-layers" id="gx-history-seg" style="margin: 0;">
+      <button type="button" data-range="today" title="The latest session, every stored 5-minute row">today</button>
+      <button type="button" data-range="5" title="The last 5 sessions, every stored 5-minute row">5</button>
+      <button type="button" data-range="20" title="The last 20 sessions, one point per session (its closing row)">20</button>
+      <button type="button" data-range="60" title="The last 60 sessions, one point per session (its closing row)">60</button>
+      <button type="button" data-range="120" title="The last 120 sessions, one point per session (its closing row)">120</button>
+      <button type="button" data-range="250" title="The last 250 sessions, about a trading year, one point per session (its closing row)">250</button>
+      <button type="button" data-range="all" title="Every session the engine holds (since 2026-07-30 on the shared instance), one point per session">all</button>
+    </span>
+    <span class="muted" style="font-weight: 400; font-size: 11px; flex: 0 0 auto;">sessions · drag-select zooms · dblclick resets</span>
+  </div>
+  <div id="gx-history" class="chart-host" style="height: 240px;"></div>
+  <div id="gx-history-note" class="muted" style="font-size: 12px; margin-top: 4px; min-height: 16px;"></div>
+</div>
+
 <div class="card card--bare mb-16">
   <div class="table-scroll">
     <table>
@@ -261,5 +282,6 @@
 <script src="/static/js/gex-quality.js{{assetVer}}"></script>
 <script type="application/json" id="gex-page-data">{{.PageJSON}}</script>
 <script src="/static/js/gex-overview.js{{assetVer}}"></script>
+<script src="/static/js/gex-history.js{{assetVer}}"></script>
 {{end}}
 {{end}}

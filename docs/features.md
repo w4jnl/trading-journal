@@ -198,7 +198,7 @@ version over a server-sent event stream.
 
 **Gamma (GEX)** at `/gex` shows the dealer gamma regime, flip and walls for ES and NQ from a
 gex-engine instance (the gamma-exposure service by the same author, to be published), as of now or as of any moment, with the strike
-profile and a data-quality strip; trades get a gamma block during day preparation. **Open
+profile, the net GEX history over the last sessions (an engine with update 013) and a data-quality strip; trades get a gamma block during day preparation. **Open
 interest** at `/oi` lists and serves the daily dashboards an external pipeline drops into a
 folder. Both are off unless configured.
 
