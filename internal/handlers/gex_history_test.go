@@ -129,6 +129,18 @@ func TestGEXHistory(t *testing.T) {
 	if p := decode(get("/gex/history/ES?range=20")); p.Step != "session" {
 		t.Errorf("20 step = %q", p.Step)
 	}
+	// 250 and all: long session series; all has no session cap and asks
+	// for the engine's whole history (just under its 1100-day cap).
+	if p := decode(get("/gex/history/ES?range=250")); p.Step != "session" || p.Sessions != 3 {
+		t.Errorf("250 = %+v", p)
+	}
+	rec = get("/gex/history/ES?range=all")
+	if rec.Code != http.StatusOK || !strings.Contains(lastQuery, "step=session") || !strings.Contains(lastQuery, "from=") {
+		t.Errorf("all = %d %q", rec.Code, lastQuery)
+	}
+	if p := decode(rec); p.Sessions != 3 || len(p.Points) != 4 {
+		t.Errorf("all = %+v", p)
+	}
 	// No range: the 5-session default.
 	if rec := get("/gex/history/ES"); rec.Code != http.StatusOK || !strings.Contains(lastQuery, "step=grid") {
 		t.Errorf("default = %d %q", rec.Code, lastQuery)

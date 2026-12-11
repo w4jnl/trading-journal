@@ -15,7 +15,7 @@
   var note = document.getElementById('gx-history-note');
   var when = document.getElementById('gx-history-when');
   var seg = document.getElementById('gx-history-seg');
-  var RANGES = ['today', '5', '20', '60'];
+  var RANGES = ['today', '5', '20', '60', '120', '250', 'all'];
   var KEY = 'tj-gex-history-range';
   var range = '5';
   try { var saved = localStorage.getItem(KEY); if (RANGES.indexOf(saved) >= 0) range = saved; } catch (e) { /* private mode */ }
@@ -27,6 +27,7 @@
 
   var NY = 'America/New_York';
   var fmtDay = new Intl.DateTimeFormat('en-US', { timeZone: NY, month: 'short', day: 'numeric' });
+  var fmtDayYear = new Intl.DateTimeFormat('en-US', { timeZone: NY, month: 'short', day: 'numeric', year: 'numeric' });
   var fmtMin = new Intl.DateTimeFormat('en-US', { timeZone: NY, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   var fmtClock = new Intl.DateTimeFormat('en-US', { timeZone: NY, hour: '2-digit', minute: '2-digit', hour12: false });
   function fmtB(v) {
@@ -42,10 +43,16 @@
     if (a >= 1e6) return (v / 1e6).toFixed(0) + 'M';
     return v === 0 ? '0' : v.toFixed(0);
   }
+  // Spans over about a year label their days with the year.
+  function longSpan() {
+    var pts = data && data.points;
+    return !!(pts && pts.length > 1 && pts[pts.length - 1].t - pts[0].t > 300 * 86400);
+  }
+  function dayFmt() { return longSpan() ? fmtDayYear : fmtDay; }
   function sessionDay(s) {
     // "2026-12-10" -> "Dec 10", formatted from noon UTC so the date never
     // slips a day in either direction of New York.
-    return fmtDay.format(new Date(s + 'T12:00:00Z'));
+    return dayFmt().format(new Date(s + 'T12:00:00Z'));
   }
 
   function syncSeg() {
@@ -103,7 +110,7 @@
     var labelOf = function (t, i) {
       var p = pts[i];
       if (p && p.live) return 'now · ' + fmtClock.format(new Date(t * 1000)) + ' ET';
-      return (grid ? fmtMin.format(new Date(t * 1000)) + ' ET' : fmtDay.format(new Date(t * 1000)));
+      return (grid ? fmtMin.format(new Date(t * 1000)) + ' ET' : dayFmt().format(new Date(t * 1000)));
     };
 
     function drawMarks(u) {
@@ -205,7 +212,7 @@
           values: function (u, splits) {
             return splits.map(function (v) {
               var d = new Date(v * 1000);
-              return grid ? fmtMin.format(d) : fmtDay.format(d);
+              return grid ? fmtMin.format(d) : dayFmt().format(d);
             });
           },
         },

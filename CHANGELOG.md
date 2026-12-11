@@ -7,7 +7,7 @@ built against it carries the same marketing version.
 
 ### Server
 
-- The Gamma page gets a net GEX history chart under the profile: the whole-book net GEX as a line over the latest session or the last 5 sessions (every stored 5-minute row) and the last 20 or 60 sessions (one point per session, its close), with a zero line, the live repriced value as the last point, degraded rows hollowed out and a marker where the engine says the series is not comparable across a boundary (the feed switch of 2026-11-20). It reads the engine's new `/v1/history` endpoint (gex-engine update 013); an older engine answers 404 and the chart stays hidden.
+- The Gamma page gets a net GEX history chart under the profile: the whole-book net GEX as a line over the latest session or the last 5 sessions (every stored 5-minute row) and the last 20, 60, 120 or 250 sessions or everything the engine holds (one point per session, its close), with a zero line, the live repriced value as the last point, degraded rows hollowed out and a marker where the engine says the series is not comparable across a boundary (the feed switch of 2026-11-20). It reads the engine's new `/v1/history` endpoint (gex-engine update 013); an older engine answers 404 and the chart stays hidden.
 
 ## 2.28.0, 2026-12-09
 

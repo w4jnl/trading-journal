@@ -25,9 +25,15 @@ var gexHistoryRanges = map[string]gexHistoryRange{
 	"5":     {5, gex.HistoryStepGrid, 12 * 24 * time.Hour},
 	"20":    {20, gex.HistoryStepSession, 45 * 24 * time.Hour},
 	"60":    {60, gex.HistoryStepSession, 110 * 24 * time.Hour},
+	"120":   {120, gex.HistoryStepSession, 200 * 24 * time.Hour},
+	"250":   {250, gex.HistoryStepSession, 400 * 24 * time.Hour},
+	// Everything the engine holds: its session cap is 1100 days, and the
+	// whole history (since 2026-07-30) is about 12 KB at one row a session.
+	"all": {0, gex.HistoryStepSession, 1095 * 24 * time.Hour},
 }
 
-// GEXHistory serves GET /gex/history/{market}?range=today|5|20|60: the net
+// GEXHistory serves GET /gex/history/{market}?range=today|5|20|60|120|250|all:
+// the net
 // GEX series for the history chart (engine update 013) with the live,
 // repriced value from /v1/levels as its last point. An engine without the
 // endpoint answers 404 and the page hides the chart; there is no
@@ -49,7 +55,7 @@ func (h *Handlers) GEXHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	rng, ok := gexHistoryRanges[key]
 	if !ok {
-		writeJSONError(w, http.StatusBadRequest, "range must be today, 5, 20 or 60")
+		writeJSONError(w, http.StatusBadRequest, "range must be today, 5, 20, 60, 120, 250 or all")
 		return
 	}
 
