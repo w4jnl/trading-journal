@@ -162,7 +162,9 @@ func TestAccountsConfirm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec := post(created.ID); rec.Header().Get("Location") != "/accounts?flash=confirmed#row-"+strconv.FormatInt(created.ID, 10) {
+	// No row anchor on the redirect: the confirmed row leaves the group at
+	// the top, and scrolling to its new place is what the trader complained of.
+	if rec := post(created.ID); rec.Header().Get("Location") != "/accounts?flash=confirmed" {
 		t.Fatalf("confirm = %d %s", rec.Code, rec.Header().Get("Location"))
 	}
 	if a, err := fx.q.GetAccountByID(fx.ctx, models.GetAccountByIDParams{ID: created.ID, UserID: fx.uid}); err != nil || a.NeedsSetup != 0 {
@@ -235,5 +237,181 @@ func TestAccountsPageSort(t *testing.T) {
 	}
 	if !strings.Contains(page("?sort=last"), `aria-sort="descending"`) {
 		t.Errorf("active sort header not marked")
+	}
+}
+
+// The page's script confirms in the background (Accept: application/json)
+// and marks the row itself: 204 on success, 409 with the reason when the
+// row still needs its firm and type.
+func TestAccountsConfirmBackground(t *testing.T) {
+	fx := newPositionFixture(t)
+	post := func(id int64) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/accounts/x/confirm", nil).WithContext(fx.ctx)
+		req.Header.Set("Accept", "application/json")
+		req.SetPathValue("id", strconv.FormatInt(id, 10))
+		rec := httptest.NewRecorder()
+		fx.h.AccountsConfirm(rec, req)
+		return rec
+	}
+	created, err := fx.q.CreateAccount(fx.ctx, importer.EmailAccountParams(fx.uid, "APEX-778-1", "Rithmic WS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := post(created.ID); rec.Code != http.StatusNoContent || rec.Header().Get("Location") != "" {
+		t.Fatalf("background confirm = %d %s %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	if a, err := fx.q.GetAccountByID(fx.ctx, models.GetAccountByIDParams{ID: created.ID, UserID: fx.uid}); err != nil || a.NeedsSetup != 0 {
+		t.Errorf("after confirm: %+v %v", a, err)
+	}
+	bare, err := fx.q.CreateAccount(fx.ctx, models.CreateAccountParams{UserID: fx.uid, Name: "120098", ImportSource: "motivewave_csv", AccountRef: "120098", Currency: "USD", NeedsSetup: 1, CommissionSource: "rate"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := post(bare.ID); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "firm and type") {
+		t.Errorf("bare background confirm = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Confirm all clears every auto-created account of the user that has its
+// firm and type, leaves the rest flagged, never touches another user's, and
+// the page offers the button only while something is confirmable.
+func TestAccountsConfirmAll(t *testing.T) {
+	fx := newPositionFixture(t)
+	page := func() string {
+		req := httptest.NewRequest(http.MethodGet, "/accounts", nil).WithContext(WithNonce(fx.ctx, "n"))
+		rec := httptest.NewRecorder()
+		fx.h.AccountsPage(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("page: %d", rec.Code)
+		}
+		return rec.Body.String()
+	}
+	if body := page(); strings.Contains(body, "/accounts/confirm-all") {
+		t.Errorf("confirm-all offered with nothing to confirm")
+	}
+	var ready []int64
+	for _, ref := range []string{"APEX-779-1", "APEX-779-2"} {
+		a, err := fx.q.CreateAccount(fx.ctx, importer.EmailAccountParams(fx.uid, ref, "Rithmic WS"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ready = append(ready, a.ID)
+	}
+	bare, err := fx.q.CreateAccount(fx.ctx, models.CreateAccountParams{UserID: fx.uid, Name: "120097", ImportSource: "motivewave_csv", AccountRef: "120097", Currency: "USD", NeedsSetup: 1, CommissionSource: "rate"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := fx.q.CreateUser(fx.ctx, models.CreateUserParams{Username: "other2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := fx.q.CreateAccount(fx.ctx, importer.EmailAccountParams(other.ID, "APEX-779-9", "Rithmic WS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := page(); !strings.Contains(body, "/accounts/confirm-all") || !strings.Contains(body, "Confirm all (2)") {
+		t.Errorf("page does not offer Confirm all (2): %v", strings.Contains(body, "Confirm all"))
+	}
+	req := httptest.NewRequest(http.MethodPost, "/accounts/confirm-all", nil).WithContext(fx.ctx)
+	rec := httptest.NewRecorder()
+	fx.h.AccountsConfirmAll(rec, req)
+	if rec.Header().Get("Location") != "/accounts?flash=confirmed=2" {
+		t.Fatalf("confirm all = %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	for _, id := range ready {
+		if a, err := fx.q.GetAccountByID(fx.ctx, models.GetAccountByIDParams{ID: id, UserID: fx.uid}); err != nil || a.NeedsSetup != 0 {
+			t.Errorf("account %d not confirmed: %+v %v", id, a, err)
+		}
+	}
+	if a, err := fx.q.GetAccountByID(fx.ctx, models.GetAccountByIDParams{ID: bare.ID, UserID: fx.uid}); err != nil || a.NeedsSetup != 1 {
+		t.Errorf("bare account confirmed without firm and type: %+v %v", a, err)
+	}
+	if a, err := fx.q.GetAccountByID(fx.ctx, models.GetAccountByIDParams{ID: theirs.ID, UserID: other.ID}); err != nil || a.NeedsSetup != 1 {
+		t.Errorf("other user's account touched: %+v %v", a, err)
+	}
+	// The flash names the count; the banner still counts the bare row but
+	// has nothing left to confirm in one go.
+	req = httptest.NewRequest(http.MethodGet, "/accounts?flash=confirmed=2", nil).WithContext(WithNonce(fx.ctx, "n"))
+	rec = httptest.NewRecorder()
+	fx.h.AccountsPage(rec, req)
+	if body := rec.Body.String(); !strings.Contains(body, "Confirmed <span class=\"num\">2</span> accounts.") || strings.Contains(body, "/accounts/confirm-all") {
+		t.Errorf("flash or banner wrong after confirm all")
+	}
+}
+
+// The default opening balance on Settings seeds every account an import, a
+// fill mail or the form creates; the New account form's own value wins.
+func TestOpeningBalanceDefault(t *testing.T) {
+	fx := newPositionFixture(t)
+	save := func(v string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/settings/opening-balance", strings.NewReader("balance="+v)).WithContext(fx.ctx)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		fx.h.SettingsOpeningBalanceSave(rec, req)
+		return rec
+	}
+	if got := importer.DefaultOpeningBalance(fx.ctx, fx.q, fx.uid); got != 0 {
+		t.Fatalf("unset default = %v", got)
+	}
+	if rec := save("abc"); !strings.Contains(rec.Header().Get("Location"), "opening-balance-bad") {
+		t.Errorf("bad value accepted: %s", rec.Header().Get("Location"))
+	}
+	if rec := save(" 50000 "); rec.Header().Get("Location") != "/settings?flash=opening-balance#new-accounts" {
+		t.Fatalf("save = %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if got := importer.DefaultOpeningBalance(fx.ctx, fx.q, fx.uid); got != 50000 {
+		t.Fatalf("default = %v", got)
+	}
+	balanceOf := func(id int64) float64 {
+		anchors, err := fx.q.ListBalanceAnchors(fx.ctx, fx.uid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, an := range anchors {
+			if an.AccountID == id {
+				return an.Balance
+			}
+		}
+		t.Fatalf("account %d has no anchor", id)
+		return 0
+	}
+	// A fill mail's account takes the default.
+	f := importer.Fill{AccountRef: "APEX-780-1", Source: "Rithmic WS", BrokerExecID: "E780", OrderID: "O780", Symbol: "ESH6", SymbolRoot: "ES",
+		Side: "buy", Qty: 1, Price: 7000, ExecTime: fx.t0, Recipient: ""}
+	if action, err := fx.svc.IngestEmailFill(fx.ctx, f); err != nil || action != importer.EmailInserted {
+		t.Fatalf("ingest = %q %v", action, err)
+	}
+	mailed, err := fx.q.GetAccountByRef(fx.ctx, models.GetAccountByRefParams{UserID: fx.uid, ImportSource: "motivewave_csv", AccountRef: "APEX-780-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := balanceOf(mailed.ID); got != 50000 {
+		t.Errorf("mail-created account opening balance = %v, want 50000", got)
+	}
+	// The form: typed value wins, blank takes the default.
+	create := func(name, opening string) int64 {
+		req := httptest.NewRequest(http.MethodPost, "/accounts/new", strings.NewReader("name="+name+"&firm=apex&type=prop_eval&opening_balance="+opening)).WithContext(fx.ctx)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		fx.h.AccountsCreate(rec, req)
+		if !strings.HasPrefix(rec.Header().Get("Location"), "/accounts?flash=created") {
+			t.Fatalf("create %s = %d %s", name, rec.Code, rec.Header().Get("Location"))
+		}
+		a, err := fx.q.GetAccountByRef(fx.ctx, models.GetAccountByRefParams{UserID: fx.uid, ImportSource: "motivewave_csv", AccountRef: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	if got := balanceOf(create("typed-780", "1234.5")); got != 1234.5 {
+		t.Errorf("typed opening balance = %v", got)
+	}
+	if got := balanceOf(create("blank-780", "")); got != 50000 {
+		t.Errorf("blank opening balance = %v, want the default", got)
+	}
+	// Back to none: new accounts start at 0 again.
+	save("")
+	if got := balanceOf(create("zero-780", "")); got != 0 {
+		t.Errorf("opening balance after reset = %v", got)
 	}
 }

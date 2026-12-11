@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -376,7 +378,7 @@ func (s *ImportService) ingest(ctx context.Context, fills []Fill, format Format,
 			}
 			if created {
 				out.AccountsCreated++
-				if err := SeedOpeningBalance(ctx, q, s.Timezone, acct.ID, firstFill[f.AccountRef]); err != nil {
+				if err := SeedOpeningBalance(ctx, q, s.Timezone, acct, firstFill[f.AccountRef]); err != nil {
 					return fmt.Errorf("opening balance %s: %w", f.AccountRef, err)
 				}
 			}
@@ -1019,24 +1021,53 @@ func (s *ImportService) findOrCreateAccount(ctx context.Context, q *models.Queri
 	return created, true, nil
 }
 
-// SeedOpeningBalance gives a newly created account a balance of 0 on the day
+// OpeningBalancePref is the user_view_prefs page that holds the trader's
+// default opening balance for accounts an import, a fill mail or the New
+// account form creates (Settings > New accounts). Unset or unparsable means 0.
+const OpeningBalancePref = "accounts.opening_balance"
+
+// DefaultOpeningBalance returns the user's default opening balance for a new
+// account, 0 when none is set.
+func DefaultOpeningBalance(ctx context.Context, q *models.Queries, userID int64) float64 {
+	v, err := q.GetViewPref(ctx, models.GetViewPrefParams{UserID: userID, Page: OpeningBalancePref})
+	if err != nil {
+		return 0
+	}
+	f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0
+	}
+	return f
+}
+
+// SeedOpeningBalance gives a newly created account its owner's default
+// opening balance (Settings > New accounts; 0 when none is set) on the day
 // before its first known fill (or before today, for an account created by
-// hand), so the running balance reads as the account's P&L from its start
-// instead of "unset" until the trader anchors it. The anchor is a normal
-// anchor: the trader adjusts or deletes it on /accounts. A later import that
-// backfills trades older than that day leaves them before the anchor, where
-// they do not count; move the anchor back if that happens.
-func SeedOpeningBalance(ctx context.Context, q *models.Queries, tz *time.Location, accountID int64, firstFill time.Time) error {
+// hand), so the running balance reads from the account's start instead of
+// "unset" until the trader anchors it. The anchor is a normal anchor: the
+// trader adjusts or deletes it on /accounts. A later import that backfills
+// trades older than that day leaves them before the anchor, where they do
+// not count; move the anchor back if that happens.
+func SeedOpeningBalance(ctx context.Context, q *models.Queries, tz *time.Location, acct models.Account, firstFill time.Time) error {
+	return SeedOpeningBalanceOf(ctx, q, tz, acct.ID, firstFill, DefaultOpeningBalance(ctx, q, acct.UserID))
+}
+
+// SeedOpeningBalanceOf is SeedOpeningBalance with the balance given, for the
+// forms where the trader types one.
+func SeedOpeningBalanceOf(ctx context.Context, q *models.Queries, tz *time.Location, accountID int64, firstFill time.Time, balance float64) error {
 	if tz == nil {
 		tz = time.UTC
 	}
 	y, m, d := firstFill.In(tz).Date()
 	anchor := time.Date(y, m, d-1, 0, 0, 0, 0, tz)
 	note := "opening balance, set when the account was created"
+	if balance != 0 {
+		note = "opening balance (your default for new accounts), set when the account was created"
+	}
 	return q.UpsertBalanceAnchor(ctx, models.UpsertBalanceAnchorParams{
 		AccountID:  accountID,
 		AnchorDate: anchor,
-		Balance:    0,
+		Balance:    balance,
 		Note:       &note,
 	})
 }

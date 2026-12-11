@@ -147,7 +147,8 @@ numbers and a one-click label. The same checks reach the AI reviewer and the API
 most-profitable symbol, profit-factor and R-multiple flags), measures every trade's path from
 cached bars (max heat, best seen, how much of it the exit kept), breaks the numbers down by
 symbol, direction, strategy, account, label and time of day, and links each row to the matching
-`/trades` view. Equity and drawdown come from balance anchors you record per account.
+`/trades` view. Equity and drawdown come from balance anchors you record per account; an account
+an import or a fill mail creates starts from the default opening balance set on Settings (0 when none).
 
 **Stop and target lab** (`/analytics/lab`) replays your past decisions on the cached 1-minute
 bars under a grid of fixed stops and targets, the axes from how much heat your winners took and
