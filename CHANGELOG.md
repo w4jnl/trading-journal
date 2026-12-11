@@ -3,7 +3,7 @@
 The server and the phone app share one version: a release tag names the server, and the app
 built against it carries the same marketing version.
 
-## Unreleased
+## 2.30.0, 2026-12-11
 
 ### Server
 
