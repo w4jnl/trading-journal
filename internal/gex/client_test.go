@@ -466,3 +466,108 @@ func TestProfileDetailErrors(t *testing.T) {
 		t.Errorf("500 -> %v", err)
 	}
 }
+
+const historyFixture = `{
+  "market": "ES", "view": "blend", "unit": "usd_per_1pct", "step": "grid",
+  "from": "2026-12-01T14:30:00Z", "to": "2026-12-11T21:00:00Z",
+  "points": [
+    {"as_of": "2026-12-10T14:40:00.010000Z", "session_date": "2026-12-10", "net_gex_total": -6.41e10, "spot_index": 7253.1, "degraded": false, "kind": "measured", "vendor": null},
+    {"as_of": "2026-12-10T14:45:00.011000Z", "session_date": "2026-12-10", "net_gex_total": -6.0e10, "spot_index": 7255.0, "degraded": true, "kind": null, "vendor": null},
+    {"as_of": "2026-12-10T14:50:00.012000Z", "session_date": "2026-12-10", "net_gex_total": -5.8e10, "spot_index": 7257.0, "degraded": false, "kind": "recomputed", "vendor": "databento"}
+  ],
+  "breaks": [{"session_date": "2026-11-20", "reason": "feed switch: Cboe delayed feed to real-time IBKR; levels and flip are not continuous across it"}]
+}`
+
+func TestHistory(t *testing.T) {
+	var gotPath, gotQuery, gotAuth string
+	status := http.StatusOK
+	body := historyFixture
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotQuery, gotAuth = r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	c, err := New(Options{BaseURL: srv.URL, APIKey: "sekrit"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A bounded grid query: both ends sent as UTC instants, step named.
+	from := time.Date(2026, 12, 1, 9, 30, 0, 0, time.FixedZone("ET", -5*3600))
+	to := time.Date(2026, 12, 11, 16, 0, 0, 0, time.FixedZone("ET", -5*3600))
+	h, err := c.History(context.Background(), "ES", HistoryQuery{From: from, To: to, Step: HistoryStepGrid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/v1/history/ES" || gotAuth != "Bearer sekrit" {
+		t.Errorf("path/auth = %q / %q", gotPath, gotAuth)
+	}
+	if gotQuery != "from=2026-12-01T14%3A30%3A00Z&step=grid&to=2026-12-11T21%3A00%3A00Z" {
+		t.Errorf("query = %q", gotQuery)
+	}
+	if h.Step != "grid" || h.Unit != "usd_per_1pct" || len(h.Points) != 3 || len(h.Breaks) != 1 {
+		t.Fatalf("decoded = step %q unit %q points %d breaks %d", h.Step, h.Unit, len(h.Points), len(h.Breaks))
+	}
+	p := h.Points[1]
+	if !p.Degraded || p.Kind != "" || p.Vendor != "" || p.NetGexTotal == nil || *p.NetGexTotal != -6.0e10 {
+		t.Errorf("point 1 = %+v (null kind/vendor must decode as empty)", p)
+	}
+	if h.Points[2].Kind != "recomputed" || h.Points[2].Vendor != "databento" {
+		t.Errorf("point 2 provenance = %q / %q", h.Points[2].Kind, h.Points[2].Vendor)
+	}
+	if !h.Points[0].AsOf.Equal(time.Date(2026, 12, 10, 14, 40, 0, 10000000, time.UTC)) {
+		t.Errorf("as_of = %v", h.Points[0].AsOf)
+	}
+	if h.Breaks[0].SessionDate != "2026-11-20" || !strings.HasPrefix(h.Breaks[0].Reason, "feed switch") {
+		t.Errorf("break = %+v", h.Breaks[0])
+	}
+
+	// The engine's default range: no from/to on the wire at all.
+	gotQuery = "unset"
+	if _, err := c.History(context.Background(), "NQ", HistoryQuery{}); err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/v1/history/NQ" || gotQuery != "" {
+		t.Errorf("default query = %q %q", gotPath, gotQuery)
+	}
+
+	// One end without the other never reaches the engine.
+	gotPath = ""
+	if _, err := c.History(context.Background(), "ES", HistoryQuery{From: from}); err == nil || gotPath != "" {
+		t.Errorf("one-sided range: err %v, request %q", err, gotPath)
+	}
+
+	// 404 is the sentinel the page hides the chart on; a 422 carries the
+	// engine's detail.
+	status, body = http.StatusNotFound, `{"detail":"Not Found"}`
+	if _, err := c.History(context.Background(), "ES", HistoryQuery{}); !errors.Is(err, ErrNoHistory) {
+		t.Errorf("404 err = %v", err)
+	}
+	status, body = http.StatusUnprocessableEntity, `{"detail":"step must be 'grid' or 'session'"}`
+	if _, err := c.History(context.Background(), "ES", HistoryQuery{Step: "bogus"}); err == nil || !strings.Contains(err.Error(), "step must be") {
+		t.Errorf("422 err = %v", err)
+	}
+}
+
+func TestLevels(t *testing.T) {
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(snapshotFixture))
+	}))
+	defer srv.Close()
+	c, _ := New(Options{BaseURL: srv.URL})
+	s, err := c.Levels(context.Background(), "ES")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/v1/levels/ES" {
+		t.Errorf("path = %q", gotPath)
+	}
+	if v, ok := s.Regime.Total(); !ok || v != 74486642363.04909 {
+		t.Errorf("total = %v %v", v, ok)
+	}
+}

@@ -150,8 +150,8 @@ fill in by hand without an export.
   calendar, equity and drawdown, time-sensitive pushes for the nudges, a Session Live Activity
   in the Dynamic Island, widgets, and every answer kept for when the server is out of reach.
   [app/ios](app/ios/README.md)
-- **Market context**: dealer gamma (regime, flip, walls) for ES and NQ from a gex-engine
-  instance, attached to trades at review time, and a page for the daily open-interest
+- **Market context**: dealer gamma (regime, flip, walls, net GEX over the last sessions) for ES
+  and NQ from a gex-engine instance, attached to trades at review time, and a page for the daily open-interest
   dashboards. [Features](docs/features.md#market-pages)
 - **Operations**: one binary, one SQLite file, migrations at start, daily backups with
   pre-migration snapshots, multi-user with local or proxy sign-in, per-user API keys, a
