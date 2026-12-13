@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/w4jnl/trading-journal/internal/auth"
 	"github.com/w4jnl/trading-journal/internal/importer"
@@ -345,6 +346,10 @@ func (h *Handlers) createAccountFromForm(ctx context.Context, r *http.Request) (
 	})
 	if err != nil {
 		return 0, err
+	}
+	// The trader's default opening balance, as on the New account form.
+	if err := importer.SeedOpeningBalance(ctx, h.Queries, h.localTZ(), created, time.Now()); err != nil {
+		return 0, fmt.Errorf("opening balance: %w", err)
 	}
 	return created.ID, nil
 }

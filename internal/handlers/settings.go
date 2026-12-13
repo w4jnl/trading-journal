@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"fmt"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -392,15 +391,10 @@ func (h *Handlers) SettingsOpeningBalanceSave(w http.ResponseWriter, r *http.Req
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	v := strings.TrimSpace(r.FormValue("balance"))
-	balance := 0.0
-	if v != "" {
-		f, err := strconv.ParseFloat(v, 64)
-		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-			http.Redirect(w, r, "/settings?flash=opening-balance-bad#new-accounts", http.StatusSeeOther)
-			return
-		}
-		balance = f
+	balance, _, err := parseBalanceInput(r.FormValue("balance"))
+	if err != nil {
+		http.Redirect(w, r, "/settings?flash=opening-balance-bad#new-accounts", http.StatusSeeOther)
+		return
 	}
 	if err := h.Queries.UpsertViewPref(ctx, models.UpsertViewPrefParams{UserID: userID(ctx), Page: importer.OpeningBalancePref, Value: strconv.FormatFloat(balance, 'f', -1, 64), UpdatedAt: time.Now().UTC().Format(time.RFC3339)}); err != nil {
 		h.serverError(w, err)

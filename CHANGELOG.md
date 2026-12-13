@@ -3,6 +3,15 @@
 The server and the phone app share one version: a release tag names the server, and the app
 built against it carries the same marketing version.
 
+## Unreleased
+
+### Server
+
+- Accounts: Confirm all leaves retired accounts alone; it acknowledges only the rows the banner counts.
+- The default opening balance from Settings now reaches every account the app creates: a TopstepX trades CSV that creates its account, the import page's account picker, and Clone, which books it like the New account form (the day before today) instead of on today. The anchor note calls the figure your default only when it is one.
+- The balance fields on New account, Clone and Settings read the same way: `50,000` is accepted, `NaN` and `Inf` are refused.
+- Confirming a row in the background updates the banner's count, plural and Confirm all button, and a hiccup while redrawing no longer re-posts an applied confirm. Creating or cloning an account refreshes open pages.
+
 ## 2.30.0, 2026-12-11
 
 ### Server

@@ -561,6 +561,19 @@ func (s *ImportService) ingestTrades(ctx context.Context, records []TradeRecord,
 	if err != nil {
 		return fmt.Errorf("load account: %w", err)
 	}
+	if out.AccountsCreated > 0 && forceAccountID == 0 {
+		// The account is new: give it the trader's default opening balance on
+		// the day before its first trade, as the fill-level imports do.
+		first := records[0].EntryTime
+		for _, rec := range records[1:] {
+			if rec.EntryTime.Before(first) {
+				first = rec.EntryTime
+			}
+		}
+		if err := SeedOpeningBalance(ctx, q, s.Timezone, acct, first); err != nil {
+			return fmt.Errorf("opening balance: %w", err)
+		}
+	}
 	if err := ensureClaimCompatible(ctx, q, s.effectiveUserID(ctx), accountID, acct.Name, FormatTopstepXTrades); err != nil {
 		return err
 	}
@@ -1049,21 +1062,30 @@ func DefaultOpeningBalance(ctx context.Context, q *models.Queries, userID int64)
 // trades older than that day leaves them before the anchor, where they do
 // not count; move the anchor back if that happens.
 func SeedOpeningBalance(ctx context.Context, q *models.Queries, tz *time.Location, acct models.Account, firstFill time.Time) error {
-	return SeedOpeningBalanceOf(ctx, q, tz, acct.ID, firstFill, DefaultOpeningBalance(ctx, q, acct.UserID))
+	balance := DefaultOpeningBalance(ctx, q, acct.UserID)
+	note := openingBalanceNote
+	if balance != 0 {
+		note = "opening balance (your default for new accounts), set when the account was created"
+	}
+	return seedOpeningBalance(ctx, q, tz, acct.ID, firstFill, balance, note)
 }
 
+// openingBalanceNote is the anchor note when the balance is the trader's own
+// figure or there is no default: nothing to attribute it to.
+const openingBalanceNote = "opening balance, set when the account was created"
+
 // SeedOpeningBalanceOf is SeedOpeningBalance with the balance given, for the
-// forms where the trader types one.
+// forms where the trader types one; the note then does not call it a default.
 func SeedOpeningBalanceOf(ctx context.Context, q *models.Queries, tz *time.Location, accountID int64, firstFill time.Time, balance float64) error {
+	return seedOpeningBalance(ctx, q, tz, accountID, firstFill, balance, openingBalanceNote)
+}
+
+func seedOpeningBalance(ctx context.Context, q *models.Queries, tz *time.Location, accountID int64, firstFill time.Time, balance float64, note string) error {
 	if tz == nil {
 		tz = time.UTC
 	}
 	y, m, d := firstFill.In(tz).Date()
 	anchor := time.Date(y, m, d-1, 0, 0, 0, 0, tz)
-	note := "opening balance, set when the account was created"
-	if balance != 0 {
-		note = "opening balance (your default for new accounts), set when the account was created"
-	}
 	return q.UpsertBalanceAnchor(ctx, models.UpsertBalanceAnchorParams{
 		AccountID:  accountID,
 		AnchorDate: anchor,

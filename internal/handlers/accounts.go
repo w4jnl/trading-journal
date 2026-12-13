@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -769,14 +770,10 @@ func (h *Handlers) AccountsCreate(w http.ResponseWriter, r *http.Request) {
 	if ref == "" {
 		ref = name
 	}
-	opening := importer.DefaultOpeningBalance(ctx, h.Queries, auth.MustUser(ctx).ID)
-	if v := strings.TrimSpace(r.FormValue("opening_balance")); v != "" {
-		f, err := strconv.ParseFloat(v, 64)
-		if err != nil {
-			http.Redirect(w, r, "/accounts?flash=createfail&err="+url.QueryEscape("opening balance must be a number"), http.StatusSeeOther)
-			return
-		}
-		opening = f
+	opening, typed, err := parseBalanceInput(r.FormValue("opening_balance"))
+	if err != nil {
+		http.Redirect(w, r, "/accounts?flash=createfail&err="+url.QueryEscape("opening balance must be a number"), http.StatusSeeOther)
+		return
 	}
 	// import_source: pick the CSV channel a future automated import would
 	// arrive on, so manual + import accounts merge naturally.
@@ -811,10 +808,11 @@ func (h *Handlers) AccountsCreate(w http.ResponseWriter, r *http.Request) {
 	// An opening balance from the day before today, so the row shows the
 	// account's P&L at once: the one typed on the form, else the trader's
 	// default for new accounts (Settings), else 0.
-	if err := importer.SeedOpeningBalanceOf(ctx, h.Queries, h.localTZ(), created.ID, time.Now(), opening); err != nil {
-		h.serverError(w, fmt.Errorf("opening balance: %w", err))
+	if err := h.seedOpeningBalance(ctx, created, opening, typed); err != nil {
+		h.serverError(w, err)
 		return
 	}
+	h.LiveData.Bump(userID(ctx))
 	// The new account may be exactly what a pile of captured-but-unattributed
 	// email fills were waiting for; book them now instead of asking for a CSV.
 	dest := "/accounts?flash=created"
@@ -908,18 +906,10 @@ func (h *Handlers) AccountsClone(w http.ResponseWriter, r *http.Request) {
 		respondClone(w, r, 0, "/accounts?flash=createfail&err="+url.QueryEscape("account ref is required"))
 		return
 	}
-	balStr := strings.TrimSpace(r.FormValue("balance"))
-	balStr = strings.ReplaceAll(balStr, ",", "")
-	var balance float64
-	hasBalance := false
-	if balStr != "" {
-		v, err := strconv.ParseFloat(balStr, 64)
-		if err != nil {
-			respondClone(w, r, 0, "/accounts?flash=createfail&err="+url.QueryEscape("opening balance must be a number"))
-			return
-		}
-		balance = v
-		hasBalance = true
+	balance, typed, err := parseBalanceInput(r.FormValue("balance"))
+	if err != nil {
+		respondClone(w, r, 0, "/accounts?flash=createfail&err="+url.QueryEscape("opening balance must be a number"))
+		return
 	}
 
 	src, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: srcID, UserID: auth.MustUser(ctx).ID})
@@ -953,20 +943,13 @@ func (h *Handlers) AccountsClone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if hasBalance {
-		tz := h.localTZ()
-		today := time.Now().In(tz)
-		anchorDate := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, tz)
-		if err := h.Queries.UpsertBalanceAnchor(ctx, models.UpsertBalanceAnchorParams{
-			AccountID:  created.ID,
-			AnchorDate: anchorDate,
-			Balance:    balance,
-			Note:       nil,
-		}); err != nil {
-			h.serverError(w, fmt.Errorf("upsert anchor on clone: %w", err))
-			return
-		}
+	// The same opening balance rule as the New account form: typed value,
+	// else the Settings default, booked on the day before today.
+	if err := h.seedOpeningBalance(ctx, created, balance, typed); err != nil {
+		h.serverError(w, err)
+		return
 	}
+	h.LiveData.Bump(userID(ctx))
 
 	dest := fmt.Sprintf("/accounts?flash=cloned&id=%d#row-%d", created.ID, created.ID)
 	respondClone(w, r, created.ID, dest)
@@ -1340,6 +1323,38 @@ func (h *Handlers) AccountsRefetch(w http.ResponseWriter, r *http.Request) {
 
 // formatOpeningBalance renders the default opening balance for a form
 // field: empty for 0 (nothing set), else the plain number.
+// parseBalanceInput reads a balance a trader typed on a form: spaces and
+// thousands separators are tolerated, an empty field means "not given"
+// (set false), and NaN or infinity are refused as the stored arithmetic
+// would carry them into every running balance.
+func parseBalanceInput(s string) (v float64, set bool, err error) {
+	s = strings.ReplaceAll(strings.TrimSpace(s), ",", "")
+	if s == "" {
+		return 0, false, nil
+	}
+	v, err = strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, false, fmt.Errorf("balance %q is not a number", s)
+	}
+	return v, true, nil
+}
+
+// seedOpeningBalance books a new account's opening balance on the day before
+// today: the value the trader typed when typed is set, else their default for
+// new accounts (Settings), else 0.
+func (h *Handlers) seedOpeningBalance(ctx context.Context, acct models.Account, balance float64, typed bool) error {
+	var err error
+	if typed {
+		err = importer.SeedOpeningBalanceOf(ctx, h.Queries, h.localTZ(), acct.ID, time.Now(), balance)
+	} else {
+		err = importer.SeedOpeningBalance(ctx, h.Queries, h.localTZ(), acct, time.Now())
+	}
+	if err != nil {
+		return fmt.Errorf("opening balance: %w", err)
+	}
+	return nil
+}
+
 func formatOpeningBalance(v float64) string {
 	if v == 0 {
 		return ""

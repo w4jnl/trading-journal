@@ -33,12 +33,13 @@ func (q *Queries) ConfirmAccount(ctx context.Context, arg ConfirmAccountParams) 
 
 const confirmAllAccounts = `-- name: ConfirmAllAccounts :execrows
 UPDATE accounts SET needs_setup = 0
-WHERE user_id = ? AND needs_setup = 1 AND firm IS NOT NULL AND type IS NOT NULL
+WHERE user_id = ? AND active = 1 AND needs_setup = 1 AND firm IS NOT NULL AND type IS NOT NULL
 `
 
-// The Confirm-all button on the accounts page: acknowledges every
-// auto-created account of the user whose firm and type are set. A row still
-// missing one of them keeps its flag.
+// The Confirm-all button on the accounts page: acknowledges every active
+// auto-created account of the user whose firm and type are set, the rows the
+// page lists in its "to confirm" group. A row still missing one of them keeps
+// its flag, and so does a retired row, which the page does not list there.
 func (q *Queries) ConfirmAllAccounts(ctx context.Context, userID int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, confirmAllAccounts, userID)
 	if err != nil {
