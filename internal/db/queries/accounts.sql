@@ -90,11 +90,12 @@ UPDATE accounts SET needs_setup = 0
 WHERE id = ? AND user_id = ? AND needs_setup = 1 AND firm IS NOT NULL AND type IS NOT NULL;
 
 -- name: ConfirmAllAccounts :execrows
--- The Confirm-all button on the accounts page: acknowledges every
--- auto-created account of the user whose firm and type are set. A row still
--- missing one of them keeps its flag.
+-- The Confirm-all button on the accounts page: acknowledges every active
+-- auto-created account of the user whose firm and type are set, the rows the
+-- page lists in its "to confirm" group. A row still missing one of them keeps
+-- its flag, and so does a retired row, which the page does not list there.
 UPDATE accounts SET needs_setup = 0
-WHERE user_id = ? AND needs_setup = 1 AND firm IS NOT NULL AND type IS NOT NULL;
+WHERE user_id = ? AND active = 1 AND needs_setup = 1 AND firm IS NOT NULL AND type IS NOT NULL;
 
 -- name: ListAccountLastFills :many
 -- The newest fill per account of the user, for the "last fill" column on

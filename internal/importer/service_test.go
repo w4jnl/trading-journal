@@ -602,3 +602,65 @@ func TestImportFile_LiveSyncCutoverFilter(t *testing.T) {
 		t.Errorf("api fill commission = %v err %v, want 2.22", exec.Commission, err)
 	}
 }
+
+// A TopstepX trades CSV that creates its account gives it the trader's
+// default opening balance (Settings > New accounts) on the day before the
+// first trade, in the trading timezone, like the fill-level imports do.
+func TestImportFile_TradesSeedsOpeningBalance(t *testing.T) {
+	svc, _, tmp, _, _ := setupTestService(t)
+	ctx := context.Background()
+	if err := svc.Queries.UpsertViewPref(ctx, models.UpsertViewPrefParams{UserID: svc.UserID, Page: OpeningBalancePref, Value: "50000", UpdatedAt: "2026-05-01T00:00:00Z"}); err != nil {
+		t.Fatal(err)
+	}
+	tradesCSV := []byte("Id,ContractName,EnteredAt,ExitedAt,EntryPrice,ExitPrice,Fees,PnL,Size,Type\n" +
+		"2,MESM6,05/16/2026 10:00:00 +00:00,05/16/2026 10:05:00 +00:00,7300.0,7301.0,1.0,5.0,1,Long\n" +
+		"1,MESM6,05/15/2026 10:00:00 +00:00,05/15/2026 10:05:00 +00:00,7300.0,7302.0,1.0,10.0,1,Long\n")
+	path := filepath.Join(tmp, "inbox", "EXPRESS-V2-1_trades.csv")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, tradesCSV, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := svc.ImportFile(ctx, path)
+	if err != nil || out.ErrorMessage != "" || out.AccountsCreated != 1 {
+		t.Fatalf("trades import: err=%v outcome=%+v", err, out)
+	}
+	acct, err := svc.Queries.GetAccountByRef(ctx, models.GetAccountByRefParams{UserID: svc.UserID, ImportSource: "topstepx_csv", AccountRef: "EXPRESS-V2-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	anchors, err := svc.Queries.ListBalanceAnchors(ctx, svc.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 2026-05-15 10:00 UTC is 05:00 in Chicago; the anchor sits on the 14th.
+	want := time.Date(2026, 5, 14, 0, 0, 0, 0, svc.Timezone)
+	found := false
+	for _, an := range anchors {
+		if an.AccountID != acct.ID {
+			continue
+		}
+		found = true
+		if an.Balance != 50000 || !an.AnchorDate.Equal(want) || !strings.Contains(an.Note, "your default for new accounts") {
+			t.Errorf("anchor = %+v, want 50000 on %s", an, want)
+		}
+	}
+	if !found {
+		t.Errorf("no opening balance anchor for the created account")
+	}
+	// A second drop for the same account creates nothing and leaves the anchor.
+	path2 := filepath.Join(tmp, "inbox2", "EXPRESS-V2-1_trades.csv")
+	if err := os.MkdirAll(filepath.Dir(path2), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path2, tradesCSV, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := svc.ImportFile(ctx, path2); err != nil || out.AccountsCreated != 0 {
+		t.Fatalf("second import: err=%v outcome=%+v", err, out)
+	}
+	if again, _ := svc.Queries.ListBalanceAnchors(ctx, svc.UserID); len(again) != len(anchors) {
+		t.Errorf("anchors after second import = %d, want %d", len(again), len(anchors))
+	}
+}

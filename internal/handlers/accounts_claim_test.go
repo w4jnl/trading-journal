@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/w4jnl/trading-journal/internal/importer"
 	"github.com/w4jnl/trading-journal/internal/models"
@@ -309,6 +310,15 @@ func TestAccountsConfirmAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A retired row with firm and type is not in the "to confirm" group the
+	// page lists, so Confirm all must leave it alone.
+	retired, err := fx.q.CreateAccount(fx.ctx, importer.EmailAccountParams(fx.uid, "APEX-779-3", "Rithmic WS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.h.DB.ExecContext(fx.ctx, `UPDATE accounts SET active = 0 WHERE id = ?`, retired.ID); err != nil {
+		t.Fatal(err)
+	}
 	if body := page(); !strings.Contains(body, "/accounts/confirm-all") || !strings.Contains(body, "Confirm all (2)") {
 		t.Errorf("page does not offer Confirm all (2): %v", strings.Contains(body, "Confirm all"))
 	}
@@ -328,6 +338,9 @@ func TestAccountsConfirmAll(t *testing.T) {
 	}
 	if a, err := fx.q.GetAccountByID(fx.ctx, models.GetAccountByIDParams{ID: theirs.ID, UserID: other.ID}); err != nil || a.NeedsSetup != 1 {
 		t.Errorf("other user's account touched: %+v %v", a, err)
+	}
+	if a, err := fx.q.GetAccountByID(fx.ctx, models.GetAccountByIDParams{ID: retired.ID, UserID: fx.uid}); err != nil || a.NeedsSetup != 1 {
+		t.Errorf("retired account confirmed unseen: %+v %v", a, err)
 	}
 	// The flash names the count; the banner still counts the bare row but
 	// has nothing left to confirm in one go.
@@ -362,19 +375,23 @@ func TestOpeningBalanceDefault(t *testing.T) {
 	if got := importer.DefaultOpeningBalance(fx.ctx, fx.q, fx.uid); got != 50000 {
 		t.Fatalf("default = %v", got)
 	}
-	balanceOf := func(id int64) float64 {
+	anchorOf := func(id int64) models.ListBalanceAnchorsRow {
 		anchors, err := fx.q.ListBalanceAnchors(fx.ctx, fx.uid)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, an := range anchors {
 			if an.AccountID == id {
-				return an.Balance
+				return an
 			}
 		}
 		t.Fatalf("account %d has no anchor", id)
-		return 0
+		return models.ListBalanceAnchorsRow{}
 	}
+	balanceOf := func(id int64) float64 { return anchorOf(id).Balance }
+	const defaultNote = "your default for new accounts"
+	y, m, d := time.Now().UTC().Date()
+	yesterday := time.Date(y, m, d-1, 0, 0, 0, 0, time.UTC)
 	// A fill mail's account takes the default.
 	f := importer.Fill{AccountRef: "APEX-780-1", Source: "Rithmic WS", BrokerExecID: "E780", OrderID: "O780", Symbol: "ESH6", SymbolRoot: "ES",
 		Side: "buy", Qty: 1, Price: 7000, ExecTime: fx.t0, Recipient: ""}
@@ -403,15 +420,86 @@ func TestOpeningBalanceDefault(t *testing.T) {
 		}
 		return a.ID
 	}
-	if got := balanceOf(create("typed-780", "1234.5")); got != 1234.5 {
-		t.Errorf("typed opening balance = %v", got)
+	if an := anchorOf(create("typed-780", "1,234.5")); an.Balance != 1234.5 || strings.Contains(an.Note, defaultNote) || !an.AnchorDate.Equal(yesterday) {
+		t.Errorf("typed opening balance anchor = %+v", an)
 	}
-	if got := balanceOf(create("blank-780", "")); got != 50000 {
-		t.Errorf("blank opening balance = %v, want the default", got)
+	if an := anchorOf(create("blank-780", "")); an.Balance != 50000 || !strings.Contains(an.Note, defaultNote) {
+		t.Errorf("blank opening balance anchor = %+v, want the default", an)
+	}
+	for _, bad := range []string{"NaN", "Inf", "abc"} {
+		req := httptest.NewRequest(http.MethodPost, "/accounts/new", strings.NewReader("name=bad-780&firm=apex&type=prop_eval&opening_balance="+bad)).WithContext(fx.ctx)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		fx.h.AccountsCreate(rec, req)
+		if loc := rec.Header().Get("Location"); !strings.Contains(loc, "createfail") {
+			t.Errorf("opening balance %q accepted: %d %s", bad, rec.Code, loc)
+		}
+	}
+	// Clone follows the same rule: typed value, else the default, booked on
+	// the day before today with the matching note.
+	clone := func(ref, balance string) int64 {
+		req := httptest.NewRequest(http.MethodPost, "/accounts/"+strconv.FormatInt(mailed.ID, 10)+"/clone", strings.NewReader("account_ref="+ref+"&balance="+url.QueryEscape(balance))).WithContext(fx.ctx)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.SetPathValue("id", strconv.FormatInt(mailed.ID, 10))
+		rec := httptest.NewRecorder()
+		fx.h.AccountsClone(rec, req)
+		if !strings.HasPrefix(rec.Header().Get("Location"), "/accounts?flash=cloned") {
+			t.Fatalf("clone %s = %d %s", ref, rec.Code, rec.Header().Get("Location"))
+		}
+		a, err := fx.q.GetAccountByRef(fx.ctx, models.GetAccountByRefParams{UserID: fx.uid, ImportSource: "motivewave_csv", AccountRef: ref})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	if an := anchorOf(clone("APEX-780-2", "")); an.Balance != 50000 || !strings.Contains(an.Note, defaultNote) || !an.AnchorDate.Equal(yesterday) {
+		t.Errorf("clone with the default: anchor = %+v", an)
+	}
+	if an := anchorOf(clone("APEX-780-3", "60,000")); an.Balance != 60000 || strings.Contains(an.Note, defaultNote) {
+		t.Errorf("clone with a typed balance: anchor = %+v", an)
+	}
+	// The import picker's inline create (a TopstepX trades CSV for a new
+	// account) seeds the default too.
+	req := httptest.NewRequest(http.MethodPost, "/import/assign", strings.NewReader("new_name=picker-780&new_firm=topstep&new_type=prop_eval&new_account_ref=EXPRESS-780")).WithContext(fx.ctx)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if err := req.ParseForm(); err != nil {
+		t.Fatal(err)
+	}
+	picked, err := fx.h.createAccountFromForm(fx.ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := balanceOf(picked); got != 50000 {
+		t.Errorf("picker-created account opening balance = %v, want 50000", got)
 	}
 	// Back to none: new accounts start at 0 again.
 	save("")
 	if got := balanceOf(create("zero-780", "")); got != 0 {
 		t.Errorf("opening balance after reset = %v", got)
+	}
+}
+
+func TestParseBalanceInput(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want float64
+		set  bool
+		bad  bool
+	}{
+		{"", 0, false, false},
+		{"   ", 0, false, false},
+		{" 1234.5 ", 1234.5, true, false},
+		{"50,000", 50000, true, false},
+		{"-2,500.25", -2500.25, true, false},
+		{"0", 0, true, false},
+		{"abc", 0, false, true},
+		{"NaN", 0, false, true},
+		{"Inf", 0, false, true},
+		{"-Inf", 0, false, true},
+	} {
+		v, set, err := parseBalanceInput(tc.in)
+		if (err != nil) != tc.bad || v != tc.want || set != tc.set {
+			t.Errorf("parseBalanceInput(%q) = %v %v %v, want %v %v bad=%v", tc.in, v, set, err, tc.want, tc.set, tc.bad)
+		}
 	}
 }
