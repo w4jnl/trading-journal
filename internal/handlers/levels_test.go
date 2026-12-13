@@ -40,7 +40,12 @@ func (s *dailySource) FetchBars(_ context.Context, _ string, tf marketdata.Timef
 }
 
 // levelsFixture: a user who traded MES this week, forty vendor days of ES
-// history and three days of one-minute bars ending a minute ago.
+// history and three days of one-minute bars ending a minute ago. The
+// minute bars run through the weekend on purpose: the trading day under
+// test is the real clock's, and a fixture that kept CME hours would have no
+// bars for it, hence no session open, anchor or expected range, from
+// Saturday 17:00 Chicago until Sunday evening. A synthetic market that
+// never closes keeps the tests the same on every day of the week.
 func levelsFixture(t *testing.T) (*Handlers, context.Context, int64, string) {
 	t.Helper()
 	conn := dbtest.Open(t, "boot")
@@ -67,9 +72,6 @@ func levelsFixture(t *testing.T) (*Handlers, context.Context, int64, string) {
 	}
 	for m := 3 * 24 * 60; m >= 1; m-- {
 		at := now.Add(-time.Duration(m) * time.Minute)
-		if at.Weekday() == time.Saturday || at.Weekday() == time.Sunday {
-			continue
-		}
 		p := 6830 + 10*float64((m/90)%4)
 		if _, err := conn.Exec(`INSERT INTO price_bars VALUES ('ES=F', '1m', ?, ?, ?, ?, ?, 50, 0)`, at.Unix(), p, p+1.5, p-1.5, p+0.5); err != nil {
 			t.Fatal(err)
