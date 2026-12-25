@@ -83,7 +83,7 @@
 <div class="grid-12 dash-hero">
   <section class="card col-span-8 dash-hero__curve">
     <div class="card-title-row">
-      <span class="card-title">Cumulative net P&amp;L · 60 days</span>
+      <span class="card-title">Cumulative net P&amp;L · 60 days{{with .CurveTo}} to {{.}}{{end}}</span>
       <a class="card-title__action" href="/trades">All trades →</a>
     </div>
     {{if .CurveHasData}}
@@ -98,8 +98,13 @@
       </script>
     {{else}}
       <div class="empty-state" style="border: 0; padding: 60px 0;">
+        {{if .Stats.HasTrades}}
+        <div class="empty-title">No P&amp;L to draw yet</div>
+        <div class="empty-sub">The closed trades are on instruments without tick sizes. <a href="/commissions">Fill them in</a> and the P&amp;L follows.</div>
+        {{else}}
         <div class="empty-title">No closed trades yet</div>
         <div class="empty-sub">Drop a CSV at <a href="/import">/import</a> or into <code>imports/inbox/</code>.</div>
+        {{end}}
       </div>
     {{end}}
   </section>
@@ -165,7 +170,7 @@
 {{if .HasData}}
 <div class="stat-strip">
   <div class="card stat-tile">
-    <div class="label">30d Net P&amp;L</div>
+    <div class="label">30d Net P&amp;L{{with $.CurveTo}} <span class="muted">to {{.}}</span>{{end}}</div>
     <div class="num--lg {{if ge .NetPnl 0.0}}pnl-pos{{else}}pnl-neg{{end}}">{{if ge .NetPnl 0.0}}+{{end}}{{printf "%.2f" .NetPnl}}</div>
     {{with sparkPolyline .NetSpark}}
     <svg class="spark {{if ge $.Trailing.NetPnl 0.0}}spark--pos{{else}}spark--neg{{end}}" viewBox="0 0 60 20" preserveAspectRatio="none">

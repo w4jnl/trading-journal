@@ -250,11 +250,11 @@ func (h *Handlers) AnalyticsPage(w http.ResponseWriter, r *http.Request) {
 // Equity at the start of the range is sourced from loadBalances called for
 // (start − 1 day) — that helper already handles the "no anchor in the past,
 // pick the earliest future anchor and back-fill" edge case. From there each
-// day's daily_stats row applies a per-account delta to the running balance,
-// summed across included accounts.
+// closed trade moves its account's balance and each anchor inside the range
+// restates it, so the end of the curve is the balance /accounts shows.
 func (h *Handlers) balanceSeriesForFilter(ctx context.Context, af accountFilter, from, to *time.Time, tz *time.Location) (xs []int64, ys []float64, equityNow float64, byType []equityByType, included int64, excluded int64, err error) {
 	// Resolve range. Upper bound: explicit `to`, else tomorrow midnight.
-	end := time.Now().In(tz).AddDate(0, 0, 1)
+	end := dayStart(time.Now(), tz).AddDate(0, 0, 1)
 	if to != nil {
 		end = *to
 	}
@@ -277,7 +277,7 @@ func (h *Handlers) balanceSeriesForFilter(ctx context.Context, af accountFilter,
 			start = end.AddDate(0, 0, -30)
 		}
 	}
-	startDay := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, tz)
+	startDay := dayStart(start, tz)
 	// The balance the curve starts from is the one at the end of the day
 	// before startDay: everything exited before startDay, nothing since.
 	priorDay := startDay.Add(-time.Nanosecond)
@@ -315,10 +315,11 @@ func (h *Handlers) balanceSeriesForFilter(ctx context.Context, af accountFilter,
 	}
 
 	// Starting balance per account = balance at end of (start - 1 day).
-	initBalances, err := h.loadBalances(ctx, priorDay)
+	inputs, err := h.loadBalanceInputs(ctx)
 	if err != nil {
 		return
 	}
+	initBalances := inputs.at(priorDay, tz)
 	state := map[int64]float64{}
 	var startingTotal float64
 	for aid := range afSet {
@@ -335,48 +336,50 @@ func (h *Handlers) balanceSeriesForFilter(ctx context.Context, af accountFilter,
 		return nil, nil, 0, nil, 0, excluded, nil
 	}
 
-	// Walk daily_stats inside [start, end). Group rows by date in trading tz;
-	// apply each day's deltas to the running balances, then snapshot the total.
-	rows, err := h.rq().ListDailyStatsForRange(ctx, models.ListDailyStatsForRangeParams{
-		UserID:     userID(ctx),
-		StatDate:   startDay,
-		StatDate_2: end,
+	// Walk the range [startDay, end) in time order: a trade adds its net, an
+	// anchor restates the account's balance from that moment on (a deposit, a
+	// payout, an eval reset, or the real figure entered after the automatic
+	// opening balance). One point per day on which either happened.
+	type event struct {
+		at     time.Time
+		acct   int64
+		anchor bool
+		amount float64
+	}
+	var events []event
+	inRange := func(t time.Time) bool { return !t.Before(startDay) && t.Before(end) }
+	for aid := range state {
+		for _, d := range inputs.deltas[aid] {
+			if inRange(d.ExitTime) {
+				events = append(events, event{at: d.ExitTime, acct: aid, amount: d.NetPnL})
+			}
+		}
+		for _, a := range inputs.anchors[aid] {
+			if inRange(a.AnchorDate) {
+				events = append(events, event{at: a.AnchorDate, acct: aid, anchor: true, amount: a.Balance})
+			}
+		}
+	}
+	sort.SliceStable(events, func(i, j int) bool {
+		if !events[i].at.Equal(events[j].at) {
+			return events[i].at.Before(events[j].at)
+		}
+		return !events[i].anchor && events[j].anchor // the anchor already holds a trade of its own moment
 	})
-	if err != nil {
-		return
-	}
-	byDate := map[time.Time]map[int64]float64{}
-	for _, r := range rows {
-		if _, ok := state[r.AccountID]; !ok {
-			continue // excluded or out of filter
+	total := startingTotal
+	for i, e := range events {
+		delta := e.amount
+		if e.anchor {
+			delta = e.amount - state[e.acct]
 		}
-		y, m, d := r.StatDate.In(tz).Date()
-		key := time.Date(y, m, d, 0, 0, 0, 0, tz)
-		m2, exists := byDate[key]
-		if !exists {
-			m2 = map[int64]float64{}
-			byDate[key] = m2
+		state[e.acct] += delta
+		total += delta
+		day := dayStart(e.at, tz)
+		if i+1 < len(events) && dayStart(events[i+1].at, tz).Equal(day) {
+			continue
 		}
-		m2[r.AccountID] += r.NetPnl
-	}
-	dates := make([]time.Time, 0, len(byDate))
-	for d := range byDate {
-		dates = append(dates, d)
-	}
-	sort.Slice(dates, func(i, j int) bool { return dates[i].Before(dates[j]) })
-
-	xs = make([]int64, 0, len(dates))
-	ys = make([]float64, 0, len(dates))
-	for _, d := range dates {
-		for aid, delta := range byDate[d] {
-			state[aid] += delta
-		}
-		var sum float64
-		for _, b := range state {
-			sum += b
-		}
-		xs = append(xs, d.Unix())
-		ys = append(ys, sum)
+		xs = append(xs, day.Unix())
+		ys = append(ys, total)
 	}
 
 	if len(ys) > 0 {
@@ -438,19 +441,31 @@ func (h *Handlers) earliestExitForFilter(ctx context.Context, af accountFilter) 
 
 // dailyRollupForFilter returns a daily series rolled up from daily_stats for
 // the active account filter and date range. Empty slice (not nil) on miss so
-// the caller can still build an empty chart.
+// the caller can still build an empty chart. Without bounds it covers what
+// the trade query covers, from the first closed trade on: the day metrics
+// stand next to the trade metrics and must describe the same trades.
 func (h *Handlers) dailyRollupForFilter(ctx context.Context, af accountFilter, from, to *time.Time, tz *time.Location) []dailyPoint {
-	// We need [from, to). When the user didn't set bounds, default to the
-	// last 30 days ending today — keeps the chart bounded and matches the
-	// "Last month" preset's spirit.
-	end := time.Now().In(tz).AddDate(0, 0, 1) // tomorrow midnight, exclusive
-	start := end.AddDate(0, 0, -30)
-	if from != nil {
-		start = *from
-	}
+	end := dayStart(time.Now(), tz).AddDate(0, 0, 1) // tomorrow midnight, exclusive
 	if to != nil {
 		end = *to
 	}
+	var start time.Time
+	if from != nil {
+		start = *from
+	} else {
+		earliest, err := h.earliestExitForFilter(ctx, af)
+		if err != nil {
+			return nil
+		}
+		if earliest.IsZero() {
+			return []dailyPoint{}
+		}
+		start = dayStart(earliest, tz)
+	}
+	// stat_date is stored as the trading day's local midnight and compared as
+	// text, so the bounds must be local too: in Chicago the UTC form of a
+	// midnight sorts after that same day's row and drops it.
+	start, end = start.In(tz), end.In(tz)
 	rows, err := h.rq().ListDailyStatsForRange(ctx, models.ListDailyStatsForRangeParams{
 		UserID:     userID(ctx),
 		StatDate:   start,

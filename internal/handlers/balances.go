@@ -37,57 +37,63 @@ type AccountBalance struct {
 	Anchors     []BalanceAnchor
 }
 
-// loadBalances fetches every anchor across all accounts plus every closed
-// trade's (account_id, exit_date, net_pnl). It then walks the data once to
-// produce a current running balance per account. Done in one pass so the
-// /accounts page stays a single query batch.
-func (h *Handlers) loadBalances(ctx context.Context, today time.Time) (map[int64]AccountBalance, error) {
-	tz := h.localTZ()
+// tradeDelta is one closed trade's effect on its account.
+type tradeDelta struct {
+	ExitTime time.Time // raw UTC timestamp; compared directly so the result is tz-independent
+	NetPnL   float64
+}
 
+// balanceInputs is what every balance is computed from: each account's
+// anchors and closed trades, both oldest first.
+type balanceInputs struct {
+	anchors map[int64][]BalanceAnchor
+	deltas  map[int64][]tradeDelta
+}
+
+func (h *Handlers) loadBalanceInputs(ctx context.Context) (balanceInputs, error) {
+	in := balanceInputs{anchors: map[int64][]BalanceAnchor{}, deltas: map[int64][]tradeDelta{}}
 	anchorRows, err := h.Queries.ListBalanceAnchors(ctx, auth.MustUser(ctx).ID)
 	if err != nil {
-		return nil, fmt.Errorf("list balance_anchors: %w", err)
+		return in, fmt.Errorf("list balance_anchors: %w", err)
 	}
-	byAccount := map[int64][]BalanceAnchor{}
 	for _, r := range anchorRows {
-		a := BalanceAnchor{
-			ID:         r.ID,
-			AccountID:  r.AccountID,
-			AnchorDate: r.AnchorDate,
-			Balance:    r.Balance,
-			Note:       r.Note,
-		}
-		byAccount[a.AccountID] = append(byAccount[a.AccountID], a)
-	}
-
-	type tradeDelta struct {
-		ExitTime time.Time // raw UTC timestamp; compared directly so the result is tz-independent
-		NetPnL   float64
+		in.anchors[r.AccountID] = append(in.anchors[r.AccountID], BalanceAnchor{
+			ID: r.ID, AccountID: r.AccountID, AnchorDate: r.AnchorDate, Balance: r.Balance, Note: r.Note,
+		})
 	}
 	tradeRows, err := h.Queries.ListClosedTradeDeltasOrdered(ctx, auth.MustUser(ctx).ID)
 	if err != nil {
-		return nil, fmt.Errorf("list trades: %w", err)
+		return in, fmt.Errorf("list trades: %w", err)
 	}
-	// Bucket deltas by account so the per-account loop below is O(n) in that
-	// account's deltas, not in all deltas across every account.
-	deltasByAccount := map[int64][]tradeDelta{}
 	for _, r := range tradeRows {
 		if r.ExitTime == nil {
 			continue
 		}
-		deltasByAccount[r.AccountID] = append(deltasByAccount[r.AccountID], tradeDelta{
-			ExitTime: *r.ExitTime,
-			NetPnL:   r.NetPnl,
-		})
+		in.deltas[r.AccountID] = append(in.deltas[r.AccountID], tradeDelta{ExitTime: *r.ExitTime, NetPnL: r.NetPnl})
 	}
+	return in, nil
+}
 
+// loadBalances is the running balance of every anchored account at the
+// moment today.
+func (h *Handlers) loadBalances(ctx context.Context, today time.Time) (map[int64]AccountBalance, error) {
+	in, err := h.loadBalanceInputs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return in.at(today, h.localTZ()), nil
+}
+
+// at computes the balances at one moment. An anchor is the balance at the
+// start of its day: the trades closed that day come on top.
+func (in balanceInputs) at(today time.Time, tz *time.Location) map[int64]AccountBalance {
 	// We pick "most recent anchor at or before now" without rounding to a
 	// calendar day. anchor_date was originally stored as midnight in the
 	// creator's tz, so a viewer in a different tz would round it to a
 	// different day and silently skip otherwise-valid trades on the
 	// boundary.
 	out := map[int64]AccountBalance{}
-	for accountID, anchors := range byAccount {
+	for accountID, anchors := range in.anchors {
 		var anchor BalanceAnchor
 		forward := true
 		found := false
@@ -103,7 +109,7 @@ func (h *Handlers) loadBalances(ctx context.Context, today time.Time) (map[int64
 		}
 
 		var delta float64
-		for _, td := range deltasByAccount[accountID] {
+		for _, td := range in.deltas[accountID] {
 			if forward {
 				// Sum every closed trade whose exit happened after the
 				// anchor's stored moment and not after the asked moment:
@@ -135,7 +141,7 @@ func (h *Handlers) loadBalances(ctx context.Context, today time.Time) (map[int64
 			Anchors:     anchors,
 		}
 	}
-	return out, nil
+	return out
 }
 
 func dayStart(t time.Time, tz *time.Location) time.Time {
@@ -148,127 +154,59 @@ func dayStart(t time.Time, tz *time.Location) time.Time {
 // anchorless accounts are absent from the map; the template renders "—" for
 // those rows.
 //
-// Algorithm — for each account independently:
-//  1. Sort the account's closed trades by exit_time ASC.
-//  2. Sort its anchors by anchor_date ASC. The anchor balance is taken to
-//     mean "end-of-day on anchor_date" (every trade exited on or before
-//     that day's last instant is already baked into it).
-//  3. For each trade, pick the relevant anchor: the latest anchor whose date
-//     is ≤ the trade's exit-day, or — if all anchors are in the future —
-//     the earliest anchor (back-fill).
-//  4. Compute balance_after via a cumulative net-P&L array:
-//     - trade at index i ≤ anchorEndIdx  (trade is in the anchor's past):
-//     balance = anchor.Balance − Σ net_pnl(j) for j in (i, anchorEndIdx]
-//     - trade at index i > anchorEndIdx  (trade is in the anchor's future):
-//     balance = anchor.Balance + Σ net_pnl(j) for j in (anchorEndIdx, i]
+// An anchor means the same as in loadBalances: the balance at the start of
+// its day. Each trade counts from the latest anchor before its exit; a trade
+// older than every anchor is worked back from the first one.
 func (h *Handlers) loadTradeBalances(ctx context.Context) (map[int64]*float64, error) {
-	tz := h.localTZ()
-
-	type anchorRow struct {
-		Date    time.Time
-		Balance float64
-	}
-	anchorsByAccount := map[int64][]anchorRow{}
-	anchors, err := h.Queries.ListBalanceAnchors(ctx, auth.MustUser(ctx).ID)
-	if err != nil {
-		return nil, fmt.Errorf("anchors: %w", err)
-	}
-	for _, a := range anchors {
-		anchorsByAccount[a.AccountID] = append(anchorsByAccount[a.AccountID], anchorRow{Date: a.AnchorDate, Balance: a.Balance})
-	}
-	if len(anchorsByAccount) == 0 {
-		return map[int64]*float64{}, nil
-	}
-
 	type tradeRow struct {
 		ID       int64
 		ExitTime time.Time
 		NetPnl   float64
 	}
-	tradesByAccount := map[int64][]tradeRow{}
-	tradeDeltas, err := h.Queries.ListClosedTradeDeltasOrdered(ctx, auth.MustUser(ctx).ID)
+	uid := auth.MustUser(ctx).ID
+	anchorRows, err := h.Queries.ListBalanceAnchors(ctx, uid)
+	if err != nil {
+		return nil, fmt.Errorf("anchors: %w", err)
+	}
+	anchorsByAccount := map[int64][]models.ListBalanceAnchorsRow{}
+	for _, a := range anchorRows {
+		anchorsByAccount[a.AccountID] = append(anchorsByAccount[a.AccountID], a)
+	}
+	if len(anchorsByAccount) == 0 {
+		return map[int64]*float64{}, nil
+	}
+	tradeRows, err := h.Queries.ListClosedTradeDeltasOrdered(ctx, uid)
 	if err != nil {
 		return nil, fmt.Errorf("trades: %w", err)
 	}
-	for _, r := range tradeDeltas {
-		if r.ExitTime == nil {
+	tradesByAccount := map[int64][]tradeRow{}
+	for _, r := range tradeRows {
+		if r.ExitTime == nil || anchorsByAccount[r.AccountID] == nil {
 			continue
 		}
-		if _, anchored := anchorsByAccount[r.AccountID]; !anchored {
-			continue
-		}
-		tradesByAccount[r.AccountID] = append(tradesByAccount[r.AccountID], tradeRow{
-			ID:       r.ID,
-			ExitTime: *r.ExitTime,
-			NetPnl:   r.NetPnl,
-		})
+		tradesByAccount[r.AccountID] = append(tradesByAccount[r.AccountID], tradeRow{ID: r.ID, ExitTime: *r.ExitTime, NetPnl: r.NetPnl})
 	}
 
-	out := make(map[int64]*float64, 256)
-	for aid, anchors := range anchorsByAccount {
-		trades := tradesByAccount[aid]
-		if len(trades) == 0 {
-			continue
+	out := make(map[int64]*float64, len(tradeRows))
+	for aid, trades := range tradesByAccount {
+		anchors := anchorsByAccount[aid]
+		next := 0 // the first anchor not yet passed
+		// Before the first anchor the balance is worked back from it: start
+		// from the anchor less everything closed up to it.
+		bal := anchors[0].Balance
+		for _, t := range trades {
+			if !t.ExitTime.After(anchors[0].AnchorDate) {
+				bal -= t.NetPnl
+			}
 		}
-
-		// Cumulative net_pnl across the account's trades. cum[i] = sum of
-		// NetPnl[0..i] inclusive.
-		cum := make([]float64, len(trades))
-		var s float64
-		for i, t := range trades {
-			s += t.NetPnl
-			cum[i] = s
-		}
-
-		// For each anchor, find the largest trade index whose exit_time falls
-		// within the anchor's end-of-day. That's the "include up to" index.
-		anchorEndIdx := make([]int, len(anchors))
-		for ai, a := range anchors {
-			endOfDay := dayStart(a.Date, tz).Add(24*time.Hour - time.Nanosecond)
-			idx := -1
-			for j := 0; j < len(trades); j++ {
-				if !trades[j].ExitTime.After(endOfDay) {
-					idx = j
-				} else {
-					break
-				}
+		for _, t := range trades {
+			for next < len(anchors) && t.ExitTime.After(anchors[next].AnchorDate) {
+				bal = anchors[next].Balance
+				next++
 			}
-			anchorEndIdx[ai] = idx
-		}
-
-		// For each trade, pick the anchor: latest anchor whose date ≤ trade's
-		// exit-day, or — when all anchors are in the future — the earliest.
-		for i, t := range trades {
-			tDay := dayStart(t.ExitTime, tz)
-			ai := -1
-			for k := 0; k < len(anchors); k++ {
-				if !dayStart(anchors[k].Date, tz).After(tDay) {
-					ai = k
-				} else {
-					break
-				}
-			}
-			if ai == -1 {
-				ai = 0 // earliest future anchor
-			}
-			anchor := anchors[ai]
-			endIdx := anchorEndIdx[ai]
-
-			var bal float64
-			if i <= endIdx {
-				// Trade is in this anchor's past.
-				delta := cum[endIdx] - cum[i]
-				bal = anchor.Balance - delta
-			} else {
-				// Trade is in this anchor's future.
-				var prev float64
-				if endIdx >= 0 {
-					prev = cum[endIdx]
-				}
-				bal = anchor.Balance + (cum[i] - prev)
-			}
-			b := bal
-			out[t.ID] = &b
+			bal += t.NetPnl
+			v := bal
+			out[t.ID] = &v
 		}
 	}
 	return out, nil

@@ -375,10 +375,10 @@ func planOf(members []setMember, pointValue map[string]float64) setPlan {
 			if p.StopMax == nil || st > *p.StopMax {
 				p.StopMax = &st
 			}
-			if (m.Direction == "long" && st >= m.EntryPrice) || (m.Direction == "short" && st <= m.EntryPrice) {
+			if !positions.StopProtects(m.Direction, m.EntryPrice, st) {
 				m.StopFlag = "entry beyond the stop"
 			}
-			if m.PlannedRisk == nil {
+			if m.PlannedRisk == nil && m.StopFlag == "" {
 				p.Unpriced++
 			}
 		}
@@ -405,11 +405,6 @@ func planOf(members []setMember, pointValue map[string]float64) setPlan {
 		}
 	}
 	return p
-}
-
-// wrongSide reports a stop that does not protect the leg.
-func wrongSide(direction string, entry, stop float64) bool {
-	return (direction == "long" && stop >= entry) || (direction == "short" && stop <= entry)
 }
 
 // TradeSetPlanSave handles POST /trades/sets/{id}/plan. A stop price is a
@@ -507,11 +502,14 @@ func (h *Handlers) TradeSetPlanSave(w http.ResponseWriter, r *http.Request) {
 		}
 		msg = "Plan cleared on every leg"
 	case "stop":
-		total, unpriced := 0.0, 0
+		total, unpriced, beyond := 0.0, 0, 0
 		for _, m := range rows {
 			st := *stop
 			rk := positions.PlannedRisk(m.EntryPrice, st, m.Qty, insts[m.SymbolRoot])
-			if rk == nil {
+			if !positions.StopProtects(m.Direction, m.EntryPrice, st) {
+				beyond++
+				rk = m.PlannedRisk // no risk to derive; keep what is on record
+			} else if rk == nil {
 				unpriced++
 			} else {
 				total += *rk
@@ -524,6 +522,9 @@ func (h *Handlers) TradeSetPlanSave(w http.ResponseWriter, r *http.Request) {
 		msg = fmt.Sprintf("Stop %g on %d legs; risk %.2f in total", *stop, len(rows), total)
 		if unpriced > 0 {
 			msg += fmt.Sprintf(" (%d leg(s) unpriced: set the instrument's ticks)", unpriced)
+		}
+		if beyond > 0 {
+			msg += fmt.Sprintf(". The stop is on the profit side of the entry on %d of them and sets no risk there", beyond)
 		}
 	case "risk":
 		if current.Exposure <= 0 {

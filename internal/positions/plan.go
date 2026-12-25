@@ -11,8 +11,8 @@ import (
 // point (tick_value / tick_size, else the multiplier). nil when the
 // instrument has no specs yet (a stub awaiting setup), when the stop sits
 // on the entry, or when either price is not positive. The sign of the
-// distance is ignored: a stop on the wrong side of the entry is the
-// trader's plan to record, not ours to refuse.
+// distance is ignored; a caller that knows the direction asks StopProtects
+// first, because a stop beyond the entry puts nothing at risk.
 func PlannedRisk(entry, stop, qty float64, inst models.Instrument) *float64 {
 	mult, ok := PointValue(inst)
 	if !ok || entry <= 0 || stop <= 0 || qty <= 0 {
@@ -23,6 +23,16 @@ func PlannedRisk(entry, stop, qty float64, inst models.Instrument) *float64 {
 		return nil
 	}
 	return &risk
+}
+
+// StopProtects reports whether a stop sits on the losing side of the entry.
+// One on the other side is the trader's to record (trailed into profit, or
+// a typo), but the distance to it is no risk, and R must not divide by it.
+func StopProtects(direction string, entry, stop float64) bool {
+	if direction == "short" {
+		return stop > entry
+	}
+	return stop < entry
 }
 
 // PlannedStop is the stop price that puts the given money at risk for qty

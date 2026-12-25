@@ -57,7 +57,10 @@ func (h *Handlers) TradePlanSave(w http.ResponseWriter, r *http.Request) {
 	// the trader edited and the other follows it; both changed means both
 	// were typed on purpose and both are kept.
 	derivedStop := false
-	if inst, err := h.Queries.GetInstrument(ctx, trade.SymbolRoot); err == nil {
+	if stop != nil && !positions.StopProtects(trade.Direction, trade.EntryPrice, *stop) {
+		// Nothing to derive from it: a risk left over from the previous stop,
+		// or typed now, stays; it is the risk the trade was taken with.
+	} else if inst, err := h.Queries.GetInstrument(ctx, trade.SymbolRoot); err == nil {
 		stopEdited := !sameFloat(stop, trade.PlannedStop)
 		riskEdited := !sameFloat(risk, trade.PlannedRisk)
 		switch {
@@ -88,7 +91,11 @@ func (h *Handlers) TradePlanSave(w http.ResponseWriter, r *http.Request) {
 	h.LiveData.Bump(userID(ctx))
 
 	msg := "Plan saved"
+	if note := planSideNote(trade.Direction, trade.EntryPrice, stop, target); note != "" {
+		msg = "Plan saved. " + note
+	}
 	switch {
+	case msg != "Plan saved":
 	case stop == nil && risk == nil && target == nil:
 		msg = "Plan cleared"
 	case stop != nil && risk == nil:
@@ -132,4 +139,18 @@ func parsePositiveFloat(s string) (*float64, bool) {
 		return nil, false
 	}
 	return &v, true
+}
+
+// planSideNote says so when a stop or target sits on the wrong side of the
+// entry: legal for a stop trailed into profit, but more often a typo that
+// would otherwise only show as a strange R weeks later.
+func planSideNote(direction string, entry float64, stop, target *float64) string {
+	var notes []string
+	if stop != nil && !positions.StopProtects(direction, entry, *stop) {
+		notes = append(notes, fmt.Sprintf("The stop %g is on the profit side of the entry %g, so it sets no risk.", *stop, entry))
+	}
+	if target != nil && positions.StopProtects(direction, entry, *target) {
+		notes = append(notes, fmt.Sprintf("The target %g is on the losing side of the entry %g.", *target, entry))
+	}
+	return strings.Join(notes, " ")
 }
