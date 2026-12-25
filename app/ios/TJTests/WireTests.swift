@@ -46,6 +46,53 @@ struct WireTests {
         #expect(p.rewardRisk.map { abs($0 - 2.44) < 0.01 } == true)
     }
 
+    /// The two fields a newer server adds to a trade, and an older one leaves out.
+    @Test func tradesDecodeWithAndWithoutTheirTickAndTarget() throws {
+        func with(_ extra: [String: Any], _ d: Data) throws -> Data {
+            var o = try #require(JSONSerialization.jsonObject(with: d) as? [String: Any])
+            o.merge(extra) { $1 }
+            return try JSONSerialization.data(withJSONObject: o)
+        }
+        let old = try with([:], Fixtures.data("trade_detail"))
+        var o = try #require(JSONSerialization.jsonObject(with: old) as? [String: Any])
+        o["tickSize"] = nil
+        o["plannedTarget"] = nil
+        let before = try Wire.decoder.decode(TradeDetail.self, from: JSONSerialization.data(withJSONObject: o))
+        #expect(before.tickSize == nil && before.plannedTarget == nil)
+        let now = try Wire.decoder.decode(TradeDetail.self, from: with(["tickSize": 0.01, "plannedTarget": 7800.25], old))
+        #expect(now.tickSize == 0.01 && now.plannedTarget == 7800.25)
+        let null = try Wire.decoder.decode(TradeDetail.self, from: with(["tickSize": NSNull(), "plannedTarget": NSNull()], old))
+        #expect(null.tickSize == nil && null.plannedTarget == nil)
+
+        let list = try #require(JSONSerialization.jsonObject(with: Fixtures.data("trades")) as? [String: Any])
+        var row = try #require((list["items"] as? [[String: Any]])?.first)
+        row["tickSize"] = 0.25
+        row["plannedTarget"] = 7770
+        let r = try Wire.decoder.decode(TradeRow.self, from: JSONSerialization.data(withJSONObject: row))
+        #expect(r.tickSize == 0.25 && r.plannedTarget == 7770)
+        #expect(try Fixtures.load(TradeList.self, "trades").items.allSatisfy { $0.id > 0 })
+    }
+
+    @Test func pricesPrintAtTheInstrumentsTick() throws {
+        var t = try Fixtures.load(TradeDetail.self, "trade_detail")
+        let open = try Fixtures.load(Today.self, "today").positions
+        t.tickSize = 0.00005
+        #expect(Formatting.price(1.08455, tickSize: t.priceTick()) == "1.08455", "6E")
+        t.tickSize = 0.03125
+        #expect(Formatting.price(110.15625, tickSize: t.priceTick()) == "110.15625", "ZB")
+        t.tickSize = 0.25
+        #expect(Formatting.price(25000, tickSize: t.priceTick(open: open)) == "25000.00", "a round NQ price keeps its decimals")
+        // an older server: the open position's tick, else the guess
+        t.tickSize = nil
+        t.symbolRoot = try #require(open.first).symbolRoot
+        #expect(t.priceTick(open: open) == open[0].tickSize)
+        t.symbolRoot = "ZZ"
+        t.entryPrice = 100; t.exitPrice = 101; t.executions = []
+        #expect(t.priceTick(open: open) == 1)
+        t.exitPrice = 101.5
+        #expect(t.priceTick(open: open) == 0.25)
+    }
+
     @Test func decodesTradesAndDetail() throws {
         let list = try Fixtures.load(TradeList.self, "trades")
         #expect(list.page.pageSize == 50 && list.page.total > 0)
