@@ -475,7 +475,9 @@ type positionPlanInput struct {
 func (h *Handlers) savePositionPlan(ctx context.Context, pos positionView, in positionPlanInput) (string, error) {
 	stop, risk, target, thesis := in.Stop, in.Risk, in.Target, in.Thesis
 	derivedStop := false
-	if inst, err := h.Queries.GetInstrument(ctx, pos.SymbolRoot); err == nil {
+	if stop != nil && !positions.StopProtects(pos.Direction, *pos.AvgEntry, *stop) {
+		// Trailed into profit (or a typo): the risk on record stays.
+	} else if inst, err := h.Queries.GetInstrument(ctx, pos.SymbolRoot); err == nil {
 		stopEdited := !sameFloat(stop, pos.Stop)
 		riskEdited := !sameFloat(risk, pos.Risk)
 		switch {
@@ -507,6 +509,8 @@ func (h *Handlers) savePositionPlan(ctx context.Context, pos positionView, in po
 			lstop, lrisk := stop, risk
 			if inst, err := h.Queries.GetInstrument(ctx, leg.SymbolRoot); err == nil && leg.AvgEntry != nil {
 				switch {
+				case stop != nil && !positions.StopProtects(leg.Direction, *leg.AvgEntry, *stop):
+					lrisk = leg.Risk
 				case stop != nil:
 					lrisk = positions.PlannedRisk(*leg.AvgEntry, *stop, leg.Qty, inst)
 				case risk != nil && pos.PointValue > 0:
@@ -529,6 +533,10 @@ func (h *Handlers) savePositionPlan(ctx context.Context, pos positionView, in po
 	h.LiveData.Bump(userID(ctx))
 
 	msg := "Plan saved"
+	note := ""
+	if !empty {
+		note = planSideNote(pos.Direction, *pos.AvgEntry, stop, target)
+	}
 	switch {
 	case empty && legsDone > 0:
 		msg = fmt.Sprintf("Plan cleared on %d legs", legsDone+1)
@@ -538,12 +546,16 @@ func (h *Handlers) savePositionPlan(ctx context.Context, pos positionView, in po
 		msg = fmt.Sprintf("Plan saved on %d legs: stop %g on every leg", legsDone+1, *stop)
 	case legsDone > 0:
 		msg = fmt.Sprintf("Plan saved on %d legs", legsDone+1)
+	case note != "":
 	case stop != nil && risk == nil:
 		msg = "Stop saved; set the instrument's tick size and value to derive the risk"
 	case stop == nil && risk != nil:
 		msg = "Risk saved; set the instrument's tick size and value to derive the stop"
 	case derivedStop:
 		msg = fmt.Sprintf("Plan saved; stop set to %g from the risk", *stop)
+	}
+	if note != "" {
+		msg += ". " + note
 	}
 	return msg, nil
 }

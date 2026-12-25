@@ -16,6 +16,11 @@ built against it carries the same marketing version.
 - A user folder made in `imports/inbox/` while the server runs, or a user created after their folder, is picked up within a minute.
 - Stopping the server finishes the import it is in and leaves waiting files in the inbox, where they used to land in `failed/` with "context canceled"; an open phone connection no longer uses up the time the AI reviews need to finish.
 - `/healthz` no longer reports the database down while an import or a backup is writing.
+- The equity curve, its total and the phone's Equity card follow the balance entries inside the range: a deposit, a payout, an eval reset, or the real balance entered after the automatic opening one. They showed the raw P&L from the first entry on; now they end at the figure Accounts and the dashboard show.
+- The day metrics on Analytics (day win rate, best day, streaks, the daily charts) cover the same trades as the rest of the page. Without a date range they silently covered the last 30 days, and with one they dropped the first day for traders west of UTC.
+- The balance shown after each trade counts from the start of an entry's day, as Accounts does; the balance form says so.
+- After a break of more than 60 days the dashboard draws the 60 days up to the last trade and names the date, instead of asking for a first import.
+- A planned stop on the profit side of the entry is still saved, but no longer counts as risk, so it cannot produce a flattering R. The message says so; a risk already on record stays when a stop is trailed.
 
 ## 2.30.1, 2026-12-13
 

@@ -151,7 +151,14 @@ func (h *Handlers) DashboardPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	daily, err := h.dashboardDaily(ctx, tz, 60)
+	// The last 60 days; after a longer break, or on an old import, the 60
+	// days up to the last trade, named as such, instead of an empty card.
+	daily, err := h.dashboardDaily(ctx, tz, todayLocal(tz), 60)
+	curveTo := ""
+	if err == nil && len(daily) == 0 && stats.HasTrades {
+		daily, err = h.dashboardDaily(ctx, tz, stats.Date, 60)
+		curveTo = stats.Date.Format("2 Jan 2006")
+	}
 	if err != nil {
 		h.serverError(w, fmt.Errorf("dashboard daily: %w", err))
 		return
@@ -186,6 +193,7 @@ func (h *Handlers) DashboardPage(w http.ResponseWriter, r *http.Request) {
 		"CurveYs":       curveYs,
 		"CurveTotal":    curveTotal,
 		"CurveHasData":  len(curveXs) > 0,
+		"CurveTo":       curveTo,
 	}
 	if isFragment {
 		h.renderPageFragment(w, r, "dashboard.html", "dash_fragment", data)
@@ -194,16 +202,16 @@ func (h *Handlers) DashboardPage(w http.ResponseWriter, r *http.Request) {
 	h.renderPage(w, r, "dashboard.html", data)
 }
 
-// dashboardDaily returns one row per trading day in the last `days` days,
-// ordered by date ASC. Buckets are grouped in Go on the trading TZ so
+// dashboardDaily returns one row per trading day in the `days` days up to and
+// including last, ordered by date ASC. Buckets are grouped in Go on the trading TZ so
 // midnight boundaries line up with the user's day — SQLite's date() runs
 // in UTC and would split a late-session NY trade onto the next day.
 // (It also dodges a driver quirk where date() over Go's time.Time storage
 // occasionally returned NULL.) Days with no closed trades are omitted.
-func (h *Handlers) dashboardDaily(ctx context.Context, tz *time.Location, days int) ([]dailyPnL, error) {
+func (h *Handlers) dashboardDaily(ctx context.Context, tz *time.Location, last time.Time, days int) ([]dailyPnL, error) {
 	// Bounds go to SQL as UTC instants (see daybounds.go); bucketing below
 	// stays in the trading timezone.
-	start, end := daysBoundsUTC(todayLocal(tz).AddDate(0, 0, 1-days), days)
+	start, end := daysBoundsUTC(last.AddDate(0, 0, 1-days), days)
 	rows, err := h.rq().DashboardDailyNetPnL(ctx, models.DashboardDailyNetPnLParams{
 		ExitTime:   &start,
 		ExitTime_2: &end,
