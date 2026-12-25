@@ -145,7 +145,7 @@ func (h *Handlers) APIPair(w http.ResponseWriter, r *http.Request) {
 		fail()
 		return
 	}
-	row, err := h.Queries.GetPairCodeBySHA256(ctx, auth.HashAPIKey(code))
+	row, err := h.rq().GetPairCodeBySHA256(ctx, auth.HashAPIKey(code))
 	if err != nil || row.UsedAt != nil || !time.Now().Before(row.ExpiresAt) || row.IsActive == 0 {
 		fail()
 		return
@@ -173,7 +173,7 @@ func (h *Handlers) APIPair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.PairLimiter.Reset(ip)
-	u, err := h.Queries.GetUserByID(ctx, row.UserID)
+	u, err := h.rq().GetUserByID(ctx, row.UserID)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("load user: %w", err))
 		return
@@ -281,7 +281,7 @@ func (h *Handlers) APISettingsSave(w http.ResponseWriter, r *http.Request) {
 			h.LiveData.Bump(uid)
 		}
 	}
-	u, err := h.Queries.GetUserByID(ctx, uid)
+	u, err := h.rq().GetUserByID(ctx, uid)
 	if err != nil {
 		h.serverError(w, err)
 		return

@@ -24,7 +24,7 @@
   <div class="grid-auto" style="--min: 130px;">
     <div>
       <div class="label">Net</div>
-      <div class="value-lg num {{if gt .Summary.Net 0.0}}pnl-pos{{else if lt .Summary.Net 0.0}}pnl-neg{{end}}">{{printf "%.2f" .Summary.Net}}</div>
+      <div class="value-lg num {{pnlSign .Summary.Net}}">{{printf "%.2f" .Summary.Net}}</div>
     </div>
     <div>
       <div class="label">Gross</div>

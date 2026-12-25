@@ -225,7 +225,7 @@ func (h *Handlers) labDecisions(ctx context.Context, f labFilters) ([]levels.Lab
 			return v
 		}
 		v := 0.0
-		if inst, err := h.Queries.GetInstrument(ctx, root); err == nil {
+		if inst, err := h.rq().GetInstrument(ctx, root); err == nil {
 			if p, ok := positions.PointValue(inst); ok {
 				v = p
 			}
@@ -275,7 +275,7 @@ func (h *Handlers) runLab(ctx context.Context, f labFilters) (*labResult, error)
 	}
 	tick := 0.25
 	if f.Root != "" {
-		if inst, err := h.Queries.GetInstrument(ctx, f.Root); err == nil {
+		if inst, err := h.rq().GetInstrument(ctx, f.Root); err == nil {
 			if inst.TickSize != nil && *inst.TickSize > 0 {
 				tick = *inst.TickSize
 			}
@@ -344,7 +344,7 @@ func (h *Handlers) LabPage(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, fmt.Errorf("lab: %w", err))
 		return
 	}
-	strategies, _ := h.Queries.ListStrategies(ctx, userID(ctx))
+	strategies, _ := h.rq().ListStrategies(ctx, userID(ctx))
 	key := f.key()
 	uid := userID(ctx)
 	data := map[string]any{
@@ -355,7 +355,7 @@ func (h *Handlers) LabPage(w http.ResponseWriter, r *http.Request) {
 		"ExplainPending": h.AITasks.Pending(aiTaskKey(uid, "lab", key)),
 		"ExplainError":   h.AITasks.TakeError(uid, aiTaskKey(uid, "lab", key)),
 	}
-	if out, err := h.Queries.GetAIOutput(ctx, models.GetAIOutputParams{UserID: uid, Kind: aiKindLab, Ref: key}); err == nil {
+	if out, err := h.rq().GetAIOutput(ctx, models.GetAIOutputParams{UserID: uid, Kind: aiKindLab, Ref: key}); err == nil {
 		data["Explain"] = template.HTML(renderMarkdown(out.Body))
 		data["ExplainModel"], data["ExplainAt"] = out.Model, out.CreatedAt
 	}

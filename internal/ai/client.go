@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-// Options configures a Client. main.go maps config.AI onto this so this package
+// Options configures a Client. cmd/server maps config.AI onto this so this package
 // never imports internal/config (mirrors marketdata / proxy-auth options).
 type Options struct {
 	Provider    string // "openai" (OpenAI-compatible, the default) or "anthropic"

@@ -343,7 +343,7 @@ func (h *Handlers) gexAnalysisFor(ctx context.Context, market string, asOf time.
 	if h.Queries == nil {
 		return "", ""
 	}
-	row, err := h.Queries.GetGexAnalysis(ctx, models.GetGexAnalysisParams{
+	row, err := h.rq().GetGexAnalysis(ctx, models.GetGexAnalysisParams{
 		UserID: userID(ctx), Market: market, AsOf: gexAnalysisKey(asOf),
 	})
 	if err != nil {

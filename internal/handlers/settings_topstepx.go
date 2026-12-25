@@ -76,7 +76,7 @@ func (h *Handlers) SettingsTopstepxTest(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	ctx := r.Context()
-	creds, err := h.Queries.GetTopstepxCredentials(ctx, userID(ctx))
+	creds, err := h.rq().GetTopstepxCredentials(ctx, userID(ctx))
 	if err != nil {
 		http.Redirect(w, r, "/settings?err=no+stored+TopstepX+credentials", http.StatusSeeOther)
 		return

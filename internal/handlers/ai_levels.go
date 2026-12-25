@@ -213,7 +213,7 @@ func (h *Handlers) suggestPositionLevels(ctx context.Context, accountID int64, s
 	}
 	now := time.Now()
 	tz := h.localTZ()
-	inst, _ := h.Queries.GetInstrument(ctx, pos.SymbolRoot)
+	inst, _ := h.rq().GetInstrument(ctx, pos.SymbolRoot)
 
 	payload := map[string]any{
 		"timezone": tz.String(),
@@ -281,14 +281,14 @@ func (h *Handlers) suggestPositionLevels(ctx context.Context, accountID int64, s
 		}
 		payload["labEvidence"] = ev
 	}
-	if strats, err := h.Queries.ListActiveStrategies(ctx, userID(ctx)); err == nil && len(strats) > 0 {
+	if strats, err := h.rq().ListActiveStrategies(ctx, userID(ctx)); err == nil && len(strats) > 0 {
 		list := make([]map[string]any, 0, len(strats))
 		for _, s := range strats {
 			list = append(list, map[string]any{"name": s.Name, "playbook": aiTruncate(s.Body, 500)})
 		}
 		payload["strategies"] = list
 	}
-	if rows, err := h.Queries.ListRecentLessons(ctx, models.ListRecentLessonsParams{UserID: userID(ctx), EntryID: nil, Limit: 5}); err == nil && len(rows) > 0 {
+	if rows, err := h.rq().ListRecentLessons(ctx, models.ListRecentLessonsParams{UserID: userID(ctx), EntryID: nil, Limit: 5}); err == nil && len(rows) > 0 {
 		var lessons []string
 		for _, l := range rows {
 			lessons = append(lessons, l.Text)
@@ -364,7 +364,7 @@ func (h *Handlers) positionSuggestion(ctx context.Context, pos positionView) pos
 	v.Pending = h.AITasks.Pending(key)
 	v.Error = h.AITasks.TakeError(uid, key)
 	v.Auto = h.userAutoPlan(ctx)
-	out, err := h.Queries.GetAIOutput(ctx, models.GetAIOutputParams{UserID: uid, Kind: aiKindPositionLevels, Ref: aiLevelsRef(pos.AccountID, pos.Symbol, pos.Opened.ID)})
+	out, err := h.rq().GetAIOutput(ctx, models.GetAIOutputParams{UserID: uid, Kind: aiKindPositionLevels, Ref: aiLevelsRef(pos.AccountID, pos.Symbol, pos.Opened.ID)})
 	if err != nil {
 		return v
 	}

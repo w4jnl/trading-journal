@@ -18,7 +18,6 @@ type (
 	createConflict     = journal.Conflict
 	apiValidationError = journal.ValidationError
 	prepDayTrade       = journal.PrepTrade
-	preparedEntry      = journal.PreparedEntry
 )
 
 const (
@@ -28,12 +27,6 @@ const (
 )
 
 func badInput(format string, a ...any) error { return journal.BadInput(format, a...) }
-
-func clusterCopytrader(trs []prepDayTrade) ([][]prepDayTrade, []prepDayTrade) {
-	return journal.ClusterCopytrader(trs)
-}
-
-func copyClusterKey(symbolRoot string) string { return journal.CopyClusterKey(symbolRoot) }
 
 func parseISOWeek(s string, tz *time.Location) (time.Time, int, int, error) {
 	return journal.ParseISOWeek(s, tz)

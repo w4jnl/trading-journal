@@ -48,7 +48,7 @@ func (h *Handlers) AdminMarketDataPage(w http.ResponseWriter, r *http.Request) {
 	// Needed days per Yahoo symbol, derived from every account's trades (bars
 	// are shared, so this is global). roots tracks which instrument roots map
 	// onto each Yahoo symbol for display.
-	rows, err := h.DB.QueryContext(ctx,
+	rows, err := h.rdb().QueryContext(ctx,
 		`SELECT t.symbol_root, t.entry_time, t.exit_time
 		   FROM trades t
 		  WHERE t.exit_time IS NULL OR t.exit_time >= ?`, cutoff.UTC())
@@ -162,7 +162,7 @@ func (h *Handlers) AdminMarketDataBackfill(w http.ResponseWriter, r *http.Reques
 		http.Redirect(w, r, "/admin/market-data?flash=disabled", http.StatusSeeOther)
 		return
 	}
-	rows, err := h.DB.QueryContext(ctx, `SELECT id FROM accounts`)
+	rows, err := h.rdb().QueryContext(ctx, `SELECT id FROM accounts`)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("market-data accounts: %w", err))
 		return

@@ -1,5 +1,5 @@
 // admin_actas.go — POST /admin/act-as/{id} and POST /admin/act-as/clear.
-// The mount in main.go runs the start endpoint behind RequireAdmin; the
+// The mount in cmd/server runs the start endpoint behind RequireAdmin; the
 // clear endpoint is public-ish (any user can drop their own act-as cookie,
 // even after the admin who set it loses their admin flag).
 package handlers

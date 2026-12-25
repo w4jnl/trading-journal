@@ -93,7 +93,7 @@ func (h *Handlers) APIReviewStart(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case in.EntryID != nil:
 		entryID = *in.EntryID
-		if _, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: entryID, UserID: userIDPtr(ctx)}); err != nil {
+		if _, err := h.rq().GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: entryID, UserID: userIDPtr(ctx)}); err != nil {
 			writeJSONError(w, http.StatusNotFound, "entry not found")
 			return
 		}
@@ -229,7 +229,7 @@ func (h *Handlers) apiOpenPosition(r *http.Request) (*positionView, int, error) 
 		return nil, http.StatusBadRequest, errors.New("bad account id")
 	}
 	symbol := r.PathValue("symbol")
-	if _, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: accountID, UserID: userID(ctx)}); err != nil {
+	if _, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: accountID, UserID: userID(ctx)}); err != nil {
 		return nil, http.StatusNotFound, errors.New("account not found")
 	}
 	rows, err := h.rq().ListOpenPositions(ctx, userID(ctx))
@@ -353,7 +353,7 @@ func (h *Handlers) apiPlanDraftFor(ctx context.Context, day string) *apiPlanDraf
 	uid := userID(ctx)
 	key := aiTaskKey(uid, "plan", day)
 	out := &apiPlanDraft{Pending: h.AITasks.Pending(key), Error: h.AITasks.TakeError(uid, key)}
-	if row, err := h.Queries.GetAIOutput(ctx, models.GetAIOutputParams{UserID: uid, Kind: aiKindPlanDraft, Ref: day}); err == nil {
+	if row, err := h.rq().GetAIOutput(ctx, models.GetAIOutputParams{UserID: uid, Kind: aiKindPlanDraft, Ref: day}); err == nil {
 		var data planDraftData
 		if json.Unmarshal([]byte(row.Data), &data) == nil {
 			at := row.CreatedAt

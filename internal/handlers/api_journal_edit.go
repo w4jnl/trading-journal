@@ -125,7 +125,7 @@ func (h *Handlers) APIJournalUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	var strategyID *int64
 	if in.StrategyID != nil && *in.StrategyID > 0 {
-		if _, err := h.Queries.GetStrategy(ctx, models.GetStrategyParams{ID: *in.StrategyID, UserID: userID(ctx)}); err != nil {
+		if _, err := h.rq().GetStrategy(ctx, models.GetStrategyParams{ID: *in.StrategyID, UserID: userID(ctx)}); err != nil {
 			writeJSONError(w, http.StatusBadRequest, "unknown strategy")
 			return
 		}

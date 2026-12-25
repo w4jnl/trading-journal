@@ -30,17 +30,17 @@ func (h *Handlers) LibraryPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	uid := userID(ctx)
 
-	builtins, err := h.Queries.ListBuiltinTemplates(ctx)
+	builtins, err := h.rq().ListBuiltinTemplates(ctx)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list builtin templates: %w", err))
 		return
 	}
-	userTemplates, err := h.Queries.ListUserTemplates(ctx, &uid)
+	userTemplates, err := h.rq().ListUserTemplates(ctx, &uid)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list user templates: %w", err))
 		return
 	}
-	strategies, err := h.Queries.ListStrategies(ctx, uid)
+	strategies, err := h.rq().ListStrategies(ctx, uid)
 	checklistText := map[int64]string{}
 	if lists, err := h.journalSvc().ChecklistsForUser(ctx, uid); err == nil {
 		for sid, items := range lists {
@@ -58,7 +58,7 @@ func (h *Handlers) LibraryPage(w http.ResponseWriter, r *http.Request) {
 
 	// Strategy playbook — a single per-user markdown doc. May not exist yet.
 	var playbookBody string
-	if pb, err := h.Queries.GetStrategyPlaybook(ctx, uid); err == nil {
+	if pb, err := h.rq().GetStrategyPlaybook(ctx, uid); err == nil {
 		playbookBody = pb.Body
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		h.serverError(w, fmt.Errorf("get playbook: %w", err))
@@ -179,7 +179,7 @@ func (h *Handlers) TemplateClone(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	src, err := h.Queries.GetTemplate(ctx, id)
+	src, err := h.rq().GetTemplate(ctx, id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			redirectLibrary(w, r, "templates", "", "template not found")
@@ -366,7 +366,7 @@ func (h *Handlers) parseStrategyID(r *http.Request) *int64 {
 	if err != nil {
 		return nil
 	}
-	if _, err := h.Queries.GetStrategy(r.Context(), models.GetStrategyParams{ID: id, UserID: userID(r.Context())}); err != nil {
+	if _, err := h.rq().GetStrategy(r.Context(), models.GetStrategyParams{ID: id, UserID: userID(r.Context())}); err != nil {
 		return nil
 	}
 	return &id
@@ -378,7 +378,7 @@ func (h *Handlers) loadAssignedStrategy(r *http.Request, strategyID *int64) *mod
 	if strategyID == nil {
 		return nil
 	}
-	s, err := h.Queries.GetStrategy(r.Context(), models.GetStrategyParams{ID: *strategyID, UserID: userID(r.Context())})
+	s, err := h.rq().GetStrategy(r.Context(), models.GetStrategyParams{ID: *strategyID, UserID: userID(r.Context())})
 	if err != nil {
 		return nil
 	}

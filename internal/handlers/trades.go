@@ -238,12 +238,12 @@ func (h *Handlers) TradesPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	accounts, err := h.Queries.ListAccounts(ctx, auth.MustUser(ctx).ID)
+	accounts, err := h.rq().ListAccounts(ctx, auth.MustUser(ctx).ID)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list accounts: %w", err))
 		return
 	}
-	roots, err := h.Queries.ListDistinctSymbolRoots(ctx, auth.MustUser(ctx).ID)
+	roots, err := h.rq().ListDistinctSymbolRoots(ctx, auth.MustUser(ctx).ID)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list roots: %w", err))
 		return
@@ -562,7 +562,7 @@ func (h *Handlers) renderTradeDetail(w http.ResponseWriter, r *http.Request, fla
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	trade, err := h.Queries.GetTradeByID(ctx, models.GetTradeByIDParams{ID: id, UserID: userID(ctx)})
+	trade, err := h.rq().GetTradeByID(ctx, models.GetTradeByIDParams{ID: id, UserID: userID(ctx)})
 	if err != nil {
 		http.Error(w, "trade not found", http.StatusNotFound)
 		return
@@ -577,12 +577,12 @@ func (h *Handlers) renderTradeDetail(w http.ResponseWriter, r *http.Request, fla
 		if err != nil {
 			h.logger().Warn("excursion on view", "trade", id, "err", err)
 		} else if ok {
-			if t, err := h.Queries.GetTradeByID(ctx, models.GetTradeByIDParams{ID: id, UserID: userID(ctx)}); err == nil {
+			if t, err := h.rq().GetTradeByID(ctx, models.GetTradeByIDParams{ID: id, UserID: userID(ctx)}); err == nil {
 				trade = t
 			}
 		}
 	}
-	execs, err := h.Queries.ListExecutionsForTrade(ctx, id)
+	execs, err := h.rq().ListExecutionsForTrade(ctx, id)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list executions: %w", err))
 		return
@@ -596,7 +596,7 @@ func (h *Handlers) renderTradeDetail(w http.ResponseWriter, r *http.Request, fla
 	var journalEntryID int64
 	var journalStrategyID *int64
 	var journalRendered template.HTML
-	if entry, err := h.Queries.GetJournalEntryByTradeID(ctx, &id); err == nil {
+	if entry, err := h.rq().GetJournalEntryByTradeID(ctx, &id); err == nil {
 		hasJournal = true
 		journalBody = entry.Body
 		journalEntryID = entry.ID
@@ -611,7 +611,7 @@ func (h *Handlers) renderTradeDetail(w http.ResponseWriter, r *http.Request, fla
 		return
 	}
 
-	strategies, err := h.Queries.ListStrategies(ctx, userID(ctx))
+	strategies, err := h.rq().ListStrategies(ctx, userID(ctx))
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list strategies: %w", err))
 		return
@@ -626,7 +626,7 @@ func (h *Handlers) renderTradeDetail(w http.ResponseWriter, r *http.Request, fla
 	// The plan row mirrors stop<->risk live in the browser; it needs the
 	// instrument's point value and tick (0 on a stub: no mirroring).
 	var pointValue, tickSize float64
-	if inst, err := h.Queries.GetInstrument(ctx, trade.SymbolRoot); err == nil {
+	if inst, err := h.rq().GetInstrument(ctx, trade.SymbolRoot); err == nil {
 		if pv, ok := positions.PointValue(inst); ok {
 			pointValue = pv
 			if inst.TickSize != nil {

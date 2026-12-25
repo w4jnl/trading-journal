@@ -286,7 +286,7 @@ func (h *Handlers) tradesBySet(ctx context.Context) bool {
 	if h.Queries == nil {
 		return false
 	}
-	v, err := h.Queries.GetViewPref(ctx, models.GetViewPrefParams{UserID: userID(ctx), Page: "trades.view"})
+	v, err := h.rq().GetViewPref(ctx, models.GetViewPrefParams{UserID: userID(ctx), Page: "trades.view"})
 	return err == nil && v == "sets"
 }
 
@@ -425,7 +425,7 @@ func (h *Handlers) TradeSetPlanSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	if _, err := h.Queries.GetTradeSet(ctx, models.GetTradeSetParams{ID: id, UserID: userID(ctx)}); err != nil {
+	if _, err := h.rq().GetTradeSet(ctx, models.GetTradeSetParams{ID: id, UserID: userID(ctx)}); err != nil {
 		http.Error(w, "set not found", http.StatusNotFound)
 		return
 	}
@@ -455,7 +455,7 @@ func (h *Handlers) TradeSetPlanSave(w http.ResponseWriter, r *http.Request) {
 		if _, seen := insts[m.SymbolRoot]; seen {
 			continue
 		}
-		inst, err := h.Queries.GetInstrument(ctx, m.SymbolRoot)
+		inst, err := h.rq().GetInstrument(ctx, m.SymbolRoot)
 		if err == nil {
 			insts[m.SymbolRoot] = inst
 			if pv, ok := positions.PointValue(inst); ok {
@@ -602,7 +602,7 @@ func (h *Handlers) renderSetDetail(w http.ResponseWriter, r *http.Request, flash
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	set, err := h.Queries.GetTradeSet(ctx, models.GetTradeSetParams{ID: id, UserID: userID(ctx)})
+	set, err := h.rq().GetTradeSet(ctx, models.GetTradeSetParams{ID: id, UserID: userID(ctx)})
 	if err != nil {
 		http.Error(w, "set not found", http.StatusNotFound)
 		return
@@ -624,7 +624,7 @@ func (h *Handlers) renderSetDetail(w http.ResponseWriter, r *http.Request, flash
 	// Tick size for the deltas; points when the instrument has none. Point
 	// values per contract size the plan.
 	var tick float64
-	if inst, err := h.Queries.GetInstrument(ctx, set.SymbolRoot); err == nil && inst.TickSize != nil && *inst.TickSize > 0 {
+	if inst, err := h.rq().GetInstrument(ctx, set.SymbolRoot); err == nil && inst.TickSize != nil && *inst.TickSize > 0 {
 		tick = *inst.TickSize
 	}
 	pointValue := map[string]float64{}
@@ -632,7 +632,7 @@ func (h *Handlers) renderSetDetail(w http.ResponseWriter, r *http.Request, flash
 		if _, seen := pointValue[m.SymbolRoot]; seen {
 			continue
 		}
-		if inst, err := h.Queries.GetInstrument(ctx, m.SymbolRoot); err == nil {
+		if inst, err := h.rq().GetInstrument(ctx, m.SymbolRoot); err == nil {
 			if pv, ok := positions.PointValue(inst); ok {
 				pointValue[m.SymbolRoot] = pv
 			}
@@ -687,7 +687,7 @@ func (h *Handlers) renderSetDetail(w http.ResponseWriter, r *http.Request, flash
 		best, worst = nil, nil // every account got the same fill
 	}
 	plan := planOf(members, pointValue)
-	strategies, err := h.Queries.ListStrategies(ctx, userID(ctx))
+	strategies, err := h.rq().ListStrategies(ctx, userID(ctx))
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list strategies: %w", err))
 		return
@@ -731,7 +731,7 @@ func (h *Handlers) renderSetDetail(w http.ResponseWriter, r *http.Request, flash
 	if hasGroup {
 		data["AIPending"] = h.AIReviews.EntryPending(groupID)
 		data["AIError"] = h.aiReviewError(r, groupID)
-		if e, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: groupID, UserID: userIDPtr(ctx)}); err == nil {
+		if e, err := h.rq().GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: groupID, UserID: userIDPtr(ctx)}); err == nil {
 			data["GroupBody"] = e.Body
 			if e.Tag != nil {
 				data["GroupTag"] = *e.Tag
@@ -747,7 +747,7 @@ func (h *Handlers) renderSetDetail(w http.ResponseWriter, r *http.Request, flash
 // one with body when none does. sql.ErrNoRows when the set is not the
 // caller's.
 func (h *Handlers) ensureSetGroup(ctx context.Context, setID int64, body string) (int64, error) {
-	if _, err := h.Queries.GetTradeSet(ctx, models.GetTradeSetParams{ID: setID, UserID: userID(ctx)}); err != nil {
+	if _, err := h.rq().GetTradeSet(ctx, models.GetTradeSetParams{ID: setID, UserID: userID(ctx)}); err != nil {
 		return 0, err
 	}
 	rows, err := h.loadSetRows(ctx, setID)
@@ -789,7 +789,7 @@ func (h *Handlers) TradeSetJournal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := strings.TrimSpace(r.FormValue("body"))
-	if _, err := h.Queries.GetTradeSet(ctx, models.GetTradeSetParams{ID: id, UserID: userID(ctx)}); err != nil {
+	if _, err := h.rq().GetTradeSet(ctx, models.GetTradeSetParams{ID: id, UserID: userID(ctx)}); err != nil {
 		http.Error(w, "set not found", http.StatusNotFound)
 		return
 	}
@@ -858,7 +858,7 @@ func (h *Handlers) ChartSet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	if _, err := h.Queries.GetTradeSet(ctx, models.GetTradeSetParams{ID: id, UserID: userID(ctx)}); err != nil {
+	if _, err := h.rq().GetTradeSet(ctx, models.GetTradeSetParams{ID: id, UserID: userID(ctx)}); err != nil {
 		http.NotFound(w, r)
 		return
 	}

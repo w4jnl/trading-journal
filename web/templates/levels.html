@@ -176,7 +176,7 @@
           {{range .TopZones}}
           <tr class="lv-zone-row">
             <td class="num">{{printf "%.2f" .Center}}{{if ne .Low .High}}<div class="subtle">{{printf "%.2f" .Low}} – {{printf "%.2f" .High}}</div>{{end}}</td>
-            <td class="num {{if gt .Distance 0.0}}pnl-pos{{else if lt .Distance 0.0}}pnl-neg{{end}}">{{printf "%+.2f" .Distance}}{{if ne .ATRShare 0.0}}<div class="subtle">{{printf "%+.2f" .ATRShare}} ATR</div>{{end}}</td>
+            <td class="num {{pnlSign .Distance}}">{{printf "%+.2f" .Distance}}{{if ne .ATRShare 0.0}}<div class="subtle">{{printf "%+.2f" .ATRShare}} ATR</div>{{end}}</td>
             <td style="font-size: 12px;">{{.Names}}</td>
             <td class="num">{{.Score}}</td>
           </tr>

@@ -75,7 +75,7 @@ func aiLessonInstruction() string { return aimethod.LessonLine() }
 // aiDayLessons are the lessons recorded on a trading day by its trade and
 // group reviews, for the day's own review to build on.
 func (h *Handlers) aiDayLessons(ctx context.Context, day string) []map[string]string {
-	rows, err := h.Queries.ListLessonsBetween(ctx, models.ListLessonsBetweenParams{UserID: userID(ctx), Day: day, Day_2: day})
+	rows, err := h.rq().ListLessonsBetween(ctx, models.ListLessonsBetweenParams{UserID: userID(ctx), Day: day, Day_2: day})
 	if err != nil {
 		return nil
 	}
@@ -117,7 +117,7 @@ func (h *Handlers) recordLesson(ctx context.Context, e models.JournalEntry, l ai
 // aiRecentLessons is the context a review gets: the trader's newest lessons
 // from other notes.
 func (h *Handlers) aiRecentLessons(ctx context.Context, entryID int64) []map[string]string {
-	rows, err := h.Queries.ListRecentLessons(ctx, models.ListRecentLessonsParams{UserID: userID(ctx), EntryID: &entryID, Limit: 5})
+	rows, err := h.rq().ListRecentLessons(ctx, models.ListRecentLessonsParams{UserID: userID(ctx), EntryID: &entryID, Limit: 5})
 	if err != nil {
 		return nil
 	}
@@ -190,7 +190,7 @@ func groupLessons(rows []models.Lesson) []lessonGroup {
 
 // openLessons groups the trader's open lessons since a day.
 func (h *Handlers) openLessons(ctx context.Context, since string) []lessonGroup {
-	rows, err := h.Queries.ListOpenLessons(ctx, models.ListOpenLessonsParams{UserID: userID(ctx), Day: since})
+	rows, err := h.rq().ListOpenLessons(ctx, models.ListOpenLessonsParams{UserID: userID(ctx), Day: since})
 	if err != nil {
 		h.logger().Warn("open lessons", "err", err)
 		return nil
@@ -220,7 +220,7 @@ type lessonRow struct {
 func (h *Handlers) LessonsPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	now := h.now().In(h.localTZ())
-	rows, err := h.Queries.ListLessonsBetween(ctx, models.ListLessonsBetweenParams{
+	rows, err := h.rq().ListLessonsBetween(ctx, models.ListLessonsBetweenParams{
 		UserID: userID(ctx), Day: now.AddDate(0, 0, -90).Format("2006-01-02"), Day_2: now.Format("2006-01-02"),
 	})
 	if err != nil {

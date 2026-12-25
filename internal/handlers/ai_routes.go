@@ -176,7 +176,7 @@ func (h *Handlers) aiStartReview(ctx context.Context, entryID int64) {
 // entryTradeIDs lists the trades a trade or group entry covers (none for a
 // day or week), so the trades list can mark them while it is under review.
 func (h *Handlers) entryTradeIDs(ctx context.Context, entryID int64) []int64 {
-	e, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: entryID, UserID: userIDPtr(ctx)})
+	e, err := h.rq().GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: entryID, UserID: userIDPtr(ctx)})
 	if err != nil {
 		return nil
 	}
@@ -222,7 +222,7 @@ func (h *Handlers) AIAnalyzeEntry(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	if _, err := h.Queries.GetJournalEntryByID(r.Context(), models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(r.Context())}); err != nil {
+	if _, err := h.rq().GetJournalEntryByID(r.Context(), models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(r.Context())}); err != nil {
 		http.Error(w, "entry not found", http.StatusNotFound)
 		return
 	}
@@ -324,7 +324,7 @@ func (h *Handlers) AIReviewStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	if _, err := h.Queries.GetJournalEntryByID(r.Context(), models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(r.Context())}); err != nil {
+	if _, err := h.rq().GetJournalEntryByID(r.Context(), models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(r.Context())}); err != nil {
 		http.Error(w, "entry not found", http.StatusNotFound)
 		return
 	}
