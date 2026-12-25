@@ -84,8 +84,8 @@ type Handlers struct {
 	DevAssetHash    string // development builds: StaticHash of the embedded static files (see assetQuery)
 
 	// CSRF mints + verifies session-bound CSRF tokens. main wires this from
-	// cfg.Auth.SessionSecret. Nil = no CSRF (acceptable in proxy mode where
-	// the SSO frontend enforces origin checks).
+	// cfg.Auth.SessionSecret. Nil = no tokens in the forms (tests); the
+	// middleware also covers proxy mode, by checking the request's origin.
 	CSRF *auth.CSRF
 
 	// IbkrGatewayHosts is cfg.IBKR.AllowedGatewayHosts: where non-admin

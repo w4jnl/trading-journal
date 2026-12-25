@@ -1,6 +1,6 @@
 -- migrate:up
 
--- Journal attachments — images (chart screenshots) referenced from inside a
+-- Journal attachments - images (chart screenshots) referenced from inside a
 -- journal entry's markdown body via ![](/journal/attachments/<id>). The
 -- record stores metadata; the bytes live on disk under cfg.Attachments.Root.
 -- entry_id is intentionally NOT a FK: an upload that happens before the
@@ -18,7 +18,7 @@ CREATE TABLE journal_attachments (
 );
 CREATE INDEX idx_journal_attachments_entry ON journal_attachments(entry_id);
 
--- Journal templates — canned starting bodies the user can apply from the
+-- Journal templates - canned starting bodies the user can apply from the
 -- editor's Templates dropdown. builtin=1 templates are seeded by migration
 -- and can't be deleted via the UI; the user can clone-and-edit them.
 CREATE TABLE journal_templates (

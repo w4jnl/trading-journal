@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 // PurgeUserOptions points at the on-disk roots so PurgeUser can sweep the
@@ -189,7 +190,9 @@ func PurgeUser(ctx context.Context, db *sql.DB, userID int64, opts PurgeUserOpti
 	// Failures here log but don't fail the call: the source of truth (the
 	// DB) is consistent, and orphan files can be cleaned up later.
 	stats.Attachments, stats.FailedFiles = removeAttachmentFiles(opts.AttachmentsDir, attachmentPaths)
-	if opts.Username != "" {
+	// Only a name that is one plain path element has folders of its own; a
+	// row from before ValidUsername ("..") must not take the whole tree along.
+	if n := opts.Username; n != "" && n != "." && n != ".." && !strings.ContainsAny(n, `/\`) {
 		for _, root := range []string{opts.InboxDir, opts.ProcessedDir, opts.FailedDir} {
 			if root == "" {
 				continue

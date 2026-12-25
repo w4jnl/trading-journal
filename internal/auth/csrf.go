@@ -19,6 +19,10 @@ type CSRF struct {
 	// PublicMethods are HTTP methods that bypass CSRF (GET/HEAD/OPTIONS).
 	// Default {"GET", "HEAD", "OPTIONS"}.
 	PublicMethods map[string]bool
+	// ExternalURL is server.external_url. When set it names the one public
+	// host besides the request's own; the X-Forwarded-Host header, which a
+	// proxy may pass on from the client, is then not consulted.
+	ExternalURL string
 }
 
 // NewCSRF returns a CSRF middleware with the default safe-method allowlist.
@@ -84,7 +88,7 @@ func (c *CSRF) Middleware(next http.Handler) http.Handler {
 			// own evidence: Sec-Fetch-Site, else Origin, else Referer must be
 			// same-origin. A request carrying none of them is not a browser
 			// form post (curl, scripts) and passes.
-			if !sameOriginRequest(r) {
+			if !c.sameOriginRequest(r) {
 				slog.Warn("csrf rejected: cross-site request without session", "path", r.URL.Path, "method", r.Method,
 					"sec_fetch_site", r.Header.Get("Sec-Fetch-Site"), "origin", r.Header.Get("Origin"))
 				http.Error(w, "cross-site request rejected", http.StatusForbidden)
@@ -115,9 +119,9 @@ func (c *CSRF) Middleware(next http.Handler) http.Handler {
 // our own origin. Sec-Fetch-Site is authoritative when present ("same-origin"
 // or "none" for a typed URL / bookmark; "same-site" - a sibling subdomain
 // behind the same SSO - is rejected on purpose). Without it, Origin and then
-// Referer are compared against the request host (also the forwarded host
-// behind a reverse proxy). "Origin: null" is cross-site by definition.
-func sameOriginRequest(r *http.Request) bool {
+// Referer are compared against the request host and the public host (see
+// ExternalURL). "Origin: null" is cross-site by definition.
+func (c *CSRF) sameOriginRequest(r *http.Request) bool {
 	if sfs := r.Header.Get("Sec-Fetch-Site"); sfs != "" {
 		return sfs == "same-origin" || sfs == "none"
 	}
@@ -125,20 +129,24 @@ func sameOriginRequest(r *http.Request) bool {
 		if o == "null" {
 			return false
 		}
-		return originHostMatches(o, r)
+		return c.originHostMatches(o, r)
 	}
 	if ref := r.Header.Get("Referer"); ref != "" {
-		return originHostMatches(ref, r)
+		return c.originHostMatches(ref, r)
 	}
 	return true
 }
 
-func originHostMatches(raw string, r *http.Request) bool {
+func (c *CSRF) originHostMatches(raw string, r *http.Request) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		return false
 	}
-	for _, h := range []string{r.Host, r.Header.Get("X-Forwarded-Host")} {
+	public := r.Header.Get("X-Forwarded-Host")
+	if ext, err := url.Parse(c.ExternalURL); err == nil && ext.Host != "" {
+		public = ext.Host
+	}
+	for _, h := range []string{r.Host, public} {
 		if h != "" && strings.EqualFold(u.Host, h) {
 			return true
 		}

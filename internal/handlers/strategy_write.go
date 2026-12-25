@@ -31,6 +31,13 @@ import (
 // attachment limit (maxAttachmentBytes, allowedAttachmentMIMEs).
 const maxStrategyImages = 10
 
+// strategyBodyLimit bounds a strategy write: base64 of the images at their
+// own limits, and room for the text.
+const strategyBodyLimit = int64(maxStrategyImages)*(maxAttachmentBytes*4/3+1024) + 1<<20
+
+// MCPMaxBody bounds one MCP request; the strategy tools carry the largest.
+const MCPMaxBody = strategyBodyLimit
+
 // strategyImage is one inline image: the name the body may refer to and
 // the decoded bytes of a type the attachment store accepts.
 type strategyImage struct {
@@ -335,12 +342,10 @@ func (in apiStrategyWrite) input() (strategyInput, error) {
 	return out, nil
 }
 
-// apiStrategyWriteBody reads the JSON; the cap leaves room for the images
-// (base64 of up to ten attachments) and nothing more.
+// apiStrategyWriteBody reads the JSON, bounded by strategyBodyLimit.
 func apiStrategyWriteBody(w http.ResponseWriter, r *http.Request) (strategyInput, bool) {
 	var in apiStrategyWrite
-	limit := int64(maxStrategyImages)*(maxAttachmentBytes*4/3+1024) + 1<<20
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(&in); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, strategyBodyLimit)).Decode(&in); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "bad JSON body: "+err.Error())
 		return strategyInput{}, false
 	}

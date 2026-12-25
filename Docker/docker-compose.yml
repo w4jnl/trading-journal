@@ -31,10 +31,8 @@ services:
       # Daily OI dashboards (read-only) - external pipeline writes here on the host.
       - ./oi_dashboard:/var/lib/trading-journal/oi_dashboard:ro
 
-    # No healthcheck declared — the distroless/static base has no shell or
-    # wget/curl to call /healthz from inside the container. If you need a
-    # probe (e.g., for Traefik or k8s), put it on the reverse proxy and
-    # hit GET /healthz on the published port from there.
+    # The image carries its own healthcheck (`trading-journal healthcheck`,
+    # which asks GET /healthz); `docker compose ps` shows the state.
 
     # nonroot user inside the container (uid 65532) needs to be able to
     # write to data/ and imports/. The simplest fix on the host is to

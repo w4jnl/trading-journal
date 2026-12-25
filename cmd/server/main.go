@@ -76,38 +76,32 @@ func main() {
 		}
 	}
 
-	// Subcommands run before flag parsing so ` + "`./trading-journal users add ...`" + `
-	// doesn't try to interpret subcommand args as global flags.
-	if len(os.Args) >= 2 && os.Args[1] == "users" {
-		// Allow `--config` to appear anywhere in the subcommand args.
-		cfgPath := "config.yaml"
-		var rest []string
-		args := os.Args[2:]
-		for i := 0; i < len(args); i++ {
-			a := args[i]
-			switch {
-			case a == "--config" && i+1 < len(args):
-				cfgPath = args[i+1]
-				i++
-			case len(a) > len("--config=") && a[:len("--config=")] == "--config=":
-				cfgPath = a[len("--config="):]
-			default:
-				rest = append(rest, a)
+	// Subcommands run before flag parsing so `./trading-journal users add ...`
+	// doesn't try to interpret subcommand args as global flags. The config
+	// flag may stand anywhere, before the subcommand or after it, and in
+	// every spelling the server's own flag accepts.
+	cfgPath, given, args := splitConfigFlag(os.Args[1:])
+	if len(args) > 0 {
+		var cmd func() error
+		switch args[0] {
+		case "users":
+			cmd = func() error { return runUsersCommand(args[1:], cfgPath) }
+		case "healthcheck":
+			cmd = func() error { return runHealthcheck(cfgPath) }
+		case "mwmail":
+			cmd = func() error { return runMWMailCommand(args[1:]) }
+		}
+		if cmd != nil {
+			err := configMustExist(cfgPath, given)
+			if err == nil {
+				err = cmd()
 			}
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "error:", err)
+				os.Exit(1)
+			}
+			return
 		}
-		if err := runUsersCommand(rest, cfgPath); err != nil {
-			fmt.Fprintln(os.Stderr, "error:", err)
-			os.Exit(1)
-		}
-		return
-	}
-
-	if len(os.Args) >= 2 && os.Args[1] == "mwmail" {
-		if err := runMWMailCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "error:", err)
-			os.Exit(1)
-		}
-		return
 	}
 
 	if err := run(); err != nil {
@@ -181,6 +175,15 @@ func noWriteDeadline(next http.Handler) http.Handler {
 	})
 }
 
+// maxBody bounds a request body. The MCP library reads the whole body into
+// memory, and an MCP key is the credential that lives in the most places.
+func maxBody(n int64, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, n)
+		next.ServeHTTP(w, r)
+	})
+}
+
 // endStreamsAt ends a long-lived GET stream (the phone's events, an MCP
 // listener) when the server shuts down. http.Server.Shutdown waits for open
 // responses, and these never finish by themselves: without this one phone
@@ -199,18 +202,17 @@ func endStreamsAt(shutdown context.Context, next http.Handler) http.Handler {
 	})
 }
 
-// contentSecurityPolicy is deliberately permissive on inline script/style
-// ('unsafe-inline') because base.html carries several inline <script>/<style>
-// blocks and an inline chart-data blob; the primary XSS control is server-side
-// sanitization of rendered markdown (see handlers.renderMarkdown). Scripts and
-// styles load from 'self' only - htmx, uPlot, and lightweight-charts are
+// contentSecurityPolicy lets scripts run from 'self' and from inline blocks
+// that carry the request's nonce, nothing else; styles keep 'unsafe-inline'
+// for the templates' style attributes. Rendered markdown is sanitized on the
+// server first (see handlers.renderMarkdown). Scripts and styles load from
+// 'self' only - htmx, uPlot, and lightweight-charts are
 // vendored under web/static/vendor/ (embedded in the binary), so no CDN hosts
 // are needed and a CDN outage can't take the app down. img-src allows https:
 // because journal markdown may embed external images and the sanitizer
 // deliberately preserves http(s) <img> tags - the two layers must agree.
 // frame-ancestors/base-uri/object-src/form-action add clickjacking and
-// injection protections independent of inline handling. Follow-up to tighten:
-// nonce the inline scripts, then drop 'unsafe-inline'.
+// injection protections independent of inline handling.
 //
 // form-action is 'self' plus any configured cross-origin SSO logout target
 // (proxy mode's auth.proxy.logout_url): the sign-out form POSTs to /logout
@@ -532,6 +534,7 @@ func run() error {
 		return fmt.Errorf("session secret: %w", err)
 	}
 	csrf := auth.NewCSRF(csrfSecret)
+	csrf.ExternalURL = cfg.Server.ExternalURL
 	actAs := &auth.ActAs{
 		Queries: queries,
 		Secret:  csrfSecret,
@@ -1082,7 +1085,7 @@ func run() error {
 			root.Handle("/oauth/token", debugHTTP(oauthSrv.TokenHandler()))
 			slog.Info("MCP OAuth enabled", "issuer", oauthSrv.Issuer(), "resource", oauthSrv.Resource(), "consent", oauthSrv.Cfg.Consent)
 		}
-		root.Handle("/mcp", endStreamsAt(ctx, noWriteDeadline(mcpMW(debugHTTP(h.MCPHandler())))))
+		root.Handle("/mcp", endStreamsAt(ctx, noWriteDeadline(mcpMW(maxBody(handlers.MCPMaxBody, debugHTTP(h.MCPHandler()))))))
 		slog.Info("MCP server enabled", "path", "/mcp")
 	}
 	root.Handle("/", csrf.Middleware(auth.RequireUser(authn, actAs, mux)))

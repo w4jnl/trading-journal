@@ -51,7 +51,7 @@ Subcommands:
         passed. Refuses to remove the last active admin.
 
 Global flags (recognized anywhere in the args):
-  --config=PATH   Path to config.yaml (default: ./config.yaml)
+  -config PATH   Path to config.yaml (default: ./config.yaml)
 `
 
 // runUsersCommand dispatches ` + "`./trading-journal users <subcommand>`" + `. Called
@@ -74,6 +74,11 @@ func runUsersCommand(args []string, cfgPath string) error {
 		return fmt.Errorf("open db: %w", err)
 	}
 	defer conn.Close()
+	// Say which database this is about: with the wrong config every answer
+	// below is true and useless.
+	if abs, err := filepath.Abs(cfg.Database.Path); err == nil {
+		fmt.Fprintln(os.Stderr, "database:", abs)
+	}
 	if err := db.RunMigrations(conn, db.MigrationVars{BootstrapUsername: cfg.Auth.BootstrapUser}); err != nil {
 		return fmt.Errorf("migrations: %w", err)
 	}
@@ -124,6 +129,9 @@ func userAdd(ctx context.Context, conn *sql.DB, q *models.Queries, args []string
 		return fmt.Errorf("usage: users add <username> [--admin] [--email=...]")
 	}
 
+	if err := auth.ValidUsername(username); err != nil {
+		return err
+	}
 	// Reject if the username already exists - admins can use `reset` to
 	// change a password rather than silently double-creating.
 	if _, err := q.GetUserByUsername(ctx, username); err == nil {

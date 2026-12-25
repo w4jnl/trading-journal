@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-A released, public project (github.com/w4jnl/trading-journal, Apache-2.0): a Go server (`cmd/server`, `internal/`, `web/`), an iOS app (`app/ios`), Docker packaging (`Docker/`), the API reference (`API.md`) and user docs (`README.md`, `docs/`). `trading-journal-design.md` is the original design spec; its schema and page set still apply where this file does not override them, but its sync modules (Rithmic, CQG watcher) were never built. `exportData/` holds real export samples and is untracked: never commit, print or screenshot its contents, and never write to the real `./data/trading.db` (read it with `sqlite3 "file:data/trading.db?immutable=1"` when you must). The user's own dev server runs on port 8080: scratch servers go on another port with a fresh database.
+A released, public project (github.com/w4jnl/trading-journal, Apache-2.0): a Go server (`cmd/server`, `internal/`, `web/`), an iOS app (`app/ios`), Docker packaging (`Docker/`), the API reference (`API.md`) and user docs (`README.md`, `docs/`). `trading-journal-design.md` is the original design spec; its schema and page set still apply where this file does not override them, but its sync modules (Rithmic, CQG watcher) were never built. `exportData/` holds real export samples and is untracked: never commit, print or screenshot its contents, and never write to the real `./data/trading.db` (read it with `sqlite3 "file:data/trading.db?mode=ro"` when you must; `immutable=1` skips the WAL and shows stale rows). The user's own dev server runs on port 8080: scratch servers go on another port with a fresh database.
 
 The server and the app share one version (`CHANGELOG.md`, tag `vX.Y.Z`, `MARKETING_VERSION` in `app/ios/project.yml`). Before a release: `go vet ./...`, `go test -race ./...`, `make smoke` (`RESULT: ALL PASS`). Never merge a PR or cut a release without the user's explicit go-ahead in the same conversation.
 
@@ -33,7 +33,7 @@ The design doc's tables stand, but these are required for correctness:
 
 - **`accounts` two-axis broker split.** Replace the original single `broker` field with:
   - `firm` — `apex`/`lucid`/`topstep`/`amp`/`ibkr`. Drives commission lookup. May be NULL until user confirms via the accounts UI.
-  - `import_source` — `motivewave_csv`/`topstepx_csv`. Drives parser dispatch.
+  - `import_source` — `motivewave_csv`/`topstepx_csv`: the id space an account's refs and fills live in, shared by every path that feeds it (the broker APIs and the fill e-mails use the CSV's). How one fill arrived is `executions.import_method` (`topstepx_api`, `ibkr_api`, `mw_email`, or the CSV format).
   - `account_ref` — raw account string from the CSV (e.g. `APEX-100001-28`, `LFE050-…`, `EXPRESS-V2-…`).
   - Unique constraint: `(import_source, account_ref)`.
 - **`instruments`** — `symbol_root PK, exchange?, tick_size?, tick_value?, multiplier?, currency, needs_setup`. Tick specs are **nullable** so the importer can auto-create a stub row for any unknown `symbol_root` (e.g. a new MGC/GC) and continue ingesting executions. Stubs have `needs_setup=1` and NULL tick specs; user fills them via the instruments UI later. Seeded via migration with full specs for ES, MES, NQ, MNQ, CL, MCL.

@@ -12,9 +12,9 @@ jobs:
   build-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
 
@@ -30,6 +30,15 @@ jobs:
 
       - name: go vet
         run: go vet ./...
+
+      # sqlc miscounts multi-byte characters in comments and truncates the
+      # next query; it reads the migrations as its schema too.
+      - name: ascii sql
+        run: |
+          if grep -nP '[^\x00-\x7F]' internal/db/queries/*.sql internal/db/migrations/*.sql; then
+            echo "Keep the .sql files ASCII-only (see docs/development.md)."
+            exit 1
+          fi
 
       # No standalone `go build ./...`: vet already type-checks the tree and
       # `go test -race ./...` compiles every package (including no-test ones),
@@ -52,8 +61,8 @@ jobs:
     # advisory is visible without blocking unrelated work.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
       - name: govulncheck

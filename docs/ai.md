@@ -11,8 +11,8 @@ buttons are hidden.
 
 The Analyze buttons call a chat-completions endpoint from the server. Two sources:
 
-- **Each user's own key** (Settings > AI). Pick OpenAI, Anthropic (Claude), Google Gemini,
-  Mistral or OpenRouter, paste an API key and a model (**Load models** lists the ones the key
+- **Each user's own key** (Settings > AI). Pick OpenAI, Anthropic (Claude), xAI (Grok), Google
+  Gemini, Mistral or OpenRouter, paste an API key and a model (**Load models** lists the ones the key
   can use). Saving makes a one-word test call first and stores the key AES-256-GCM encrypted
   under `secrets.encryption_key`; a user's own provider wins over the server default. Admins can
   also enter any OpenAI-compatible URL (a local model server, Groq, …); regular users get the

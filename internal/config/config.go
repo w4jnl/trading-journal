@@ -509,7 +509,7 @@ func defaults() Config {
 		},
 		Backup:     Backup{Dir: "./backups", Hour: 4, Enabled: true},
 		MarketData: MarketData{Source: "yahoo", HTTPTimeoutSec: 10, IntradayRefreshMin: 15, NightlyRefresh: "00:30", BarRetentionDays: 90},
-		AI:         AI{Provider: "openai", BaseURL: "http://0.0.0.0:8080/v1", TimeoutSec: 120, MaxTokens: 1024, Temperature: 0.4},
+		AI:         AI{Provider: "openai", TimeoutSec: 120, MaxTokens: 1024, Temperature: 0.4},
 		GEX:        GEX{TimeoutSec: 5},
 		TopstepX: TopstepX{
 			BaseURL: "https://api.topstepx.com", HTTPTimeoutSec: 15, SyncThrottleMin: 15, APISyncThrottleSec: 60,
