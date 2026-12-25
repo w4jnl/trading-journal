@@ -23,9 +23,11 @@ image when a release is published.
 ## Layout
 
 ```
-cmd/server/          main, the users and mwmail subcommands
+cmd/server/          main and run (main.go), the services built in order (wiring.go), routes outside
+                     sign-in, background loops and shutdown (server.go), middleware, subcommands
 internal/
-  handlers/          every HTTP route: pages, HTMX partials, /api/v1, /mcp, OAuth, settings
+  handlers/          every HTTP route: pages, HTMX partials, /api/v1, /mcp, OAuth, settings;
+                     routes.go lists the web app's, api.go the API's
   journal/           the single write path for entries (pages, API, MCP, AI reviews share it)
   importer/          CSV parsers, e-mail ingest, the import service, the inbox watcher
   positions/         the FIFO position builder (executions -> trades)

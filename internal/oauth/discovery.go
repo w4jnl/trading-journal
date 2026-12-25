@@ -14,7 +14,7 @@ import (
 // spec derive by inserting the resource path). Same body either way.
 //
 // mcp-go's handler is reused for the body/headers (CORS, no-store, method
-// switch); it is registered by main.go on the root mux because the MCP server
+// switch); it is registered by cmd/server on the root mux because the MCP server
 // itself is mounted at the exact path /mcp and would never see a well-known URL.
 func (s *Server) PRMHandler() http.Handler {
 	return mcpserver.NewProtectedResourceMetadataHandler(mcpserver.ProtectedResourceMetadataConfig{

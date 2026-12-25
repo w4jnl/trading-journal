@@ -217,7 +217,7 @@ func (h *Handlers) buildDigest(ctx context.Context, monday time.Time, weekID str
 	}
 
 	d.Lessons = []lessonGroup{}
-	if rows, err := h.Queries.ListLessonsBetween(ctx, models.ListLessonsBetweenParams{UserID: userID(ctx), Day: d.From, Day_2: d.To}); err == nil {
+	if rows, err := h.rq().ListLessonsBetween(ctx, models.ListLessonsBetweenParams{UserID: userID(ctx), Day: d.From, Day_2: d.To}); err == nil {
 		d.Lessons = groupLessons(rows)
 	} else {
 		h.logger().Warn("digest lessons", "err", err)

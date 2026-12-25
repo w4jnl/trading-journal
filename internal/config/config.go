@@ -539,7 +539,7 @@ func (c Config) Validate() error {
 		// SessionSecret is required for CSRF HMAC; auto-generate at startup
 		// if empty would be convenient but defeats restart-stable cookies.
 		// Caller (cmd/server) is responsible for generating + persisting one
-		// if absent — see ensureSessionSecret in main.go.
+		// if absent — see buildAuth in cmd/server.
 	case "proxy":
 		if len(a.Proxy.TrustedProxies) == 0 {
 			return fmt.Errorf("auth.mode=proxy requires auth.proxy.trusted_proxies")

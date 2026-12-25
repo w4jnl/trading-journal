@@ -44,7 +44,7 @@ func (h *Handlers) entrySuggestions(ctx context.Context, entryID int64) []sugges
 		return nil
 	}
 	return suggestionViews(list, func(id int64) (string, bool) {
-		st, err := h.Queries.GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: userID(ctx)})
+		st, err := h.rq().GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: userID(ctx)})
 		return st.Name, err == nil
 	})
 }

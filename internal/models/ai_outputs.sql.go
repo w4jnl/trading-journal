@@ -50,47 +50,6 @@ func (q *Queries) GetAIOutput(ctx context.Context, arg GetAIOutputParams) (AiOut
 	return i, err
 }
 
-const listAIOutputsOfKind = `-- name: ListAIOutputsOfKind :many
-SELECT user_id, kind, ref, body, data, model, created_at, method FROM ai_outputs WHERE user_id = ? AND kind = ? ORDER BY created_at DESC
-`
-
-type ListAIOutputsOfKindParams struct {
-	UserID int64  `json:"user_id"`
-	Kind   string `json:"kind"`
-}
-
-func (q *Queries) ListAIOutputsOfKind(ctx context.Context, arg ListAIOutputsOfKindParams) ([]AiOutput, error) {
-	rows, err := q.db.QueryContext(ctx, listAIOutputsOfKind, arg.UserID, arg.Kind)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AiOutput
-	for rows.Next() {
-		var i AiOutput
-		if err := rows.Scan(
-			&i.UserID,
-			&i.Kind,
-			&i.Ref,
-			&i.Body,
-			&i.Data,
-			&i.Model,
-			&i.CreatedAt,
-			&i.Method,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const upsertAIOutput = `-- name: UpsertAIOutput :exec
 INSERT INTO ai_outputs (user_id, kind, ref, body, data, model, method)
 VALUES (?, ?, ?, ?, ?, ?, ?)

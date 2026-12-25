@@ -468,7 +468,7 @@ func (h *Handlers) planCardData(ctx context.Context, day, backHref string, outco
 		data["PlanPoll"] = "/ai/tasks/status?k=plan:" + day + "&then=plan:" + day + "&back=" + url.QueryEscape(backHref)
 		data["PlanDraftPending"] = h.AITasks.Pending(key)
 		data["PlanDraftError"] = h.AITasks.TakeError(uid, key)
-		if out, err := h.Queries.GetAIOutput(ctx, models.GetAIOutputParams{UserID: uid, Kind: aiKindPlanDraft, Ref: day}); err == nil {
+		if out, err := h.rq().GetAIOutput(ctx, models.GetAIOutputParams{UserID: uid, Kind: aiKindPlanDraft, Ref: day}); err == nil {
 			draft = &planDraftView{Model: out.Model, CreatedAt: out.CreatedAt}
 			_ = json.Unmarshal([]byte(out.Data), &draft.planDraftData)
 			data["PlanDraft"] = draft

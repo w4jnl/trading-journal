@@ -102,27 +102,27 @@ func buildCommissionCells(rates []models.CommissionRate, now time.Time) []commis
 func (h *Handlers) CommissionsPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
-	assetClasses, err := h.Queries.ListAssetClasses(ctx)
+	assetClasses, err := h.rq().ListAssetClasses(ctx)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list asset classes: %w", err))
 		return
 	}
-	sizeClasses, err := h.Queries.ListSizeClasses(ctx)
+	sizeClasses, err := h.rq().ListSizeClasses(ctx)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list size classes: %w", err))
 		return
 	}
-	rates, err := h.Queries.ListCommissionRates(ctx)
+	rates, err := h.rq().ListCommissionRates(ctx)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list rates: %w", err))
 		return
 	}
-	instruments, err := h.Queries.ListInstruments(ctx)
+	instruments, err := h.rq().ListInstruments(ctx)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list instruments: %w", err))
 		return
 	}
-	orphanRows, err := h.Queries.ListOrphanedCommissionTrades(ctx, userID(ctx))
+	orphanRows, err := h.rq().ListOrphanedCommissionTrades(ctx, userID(ctx))
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list orphans: %w", err))
 		return
@@ -250,7 +250,7 @@ func (h *Handlers) CommissionsBulkSave(w http.ResponseWriter, r *http.Request) {
 
 	// Rates are edited through the per-cell version UI (add/delete a version),
 	// not this bulk save - it owns only the instrument categorization table.
-	currentInstruments, err := h.Queries.ListInstruments(ctx)
+	currentInstruments, err := h.rq().ListInstruments(ctx)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list instruments: %w", err))
 		return

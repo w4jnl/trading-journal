@@ -55,7 +55,7 @@ func (h *Handlers) rq() *models.Queries {
 	return h.Queries
 }
 
-// Handlers groups every HTTP handler with its shared deps. main.go injects
+// Handlers groups every HTTP handler with its shared deps. cmd/server injects
 // concrete values; tests can swap any field.
 //
 // Two database pools: DB/Queries write (and read inside transactions);
@@ -508,11 +508,7 @@ func (h *Handlers) funcMap() template.FuncMap {
 			if p == nil {
 				return template.HTML("—")
 			}
-			cls := "pnl-pos"
-			if *p < 0 {
-				cls = "pnl-neg"
-			}
-			return template.HTML(fmt.Sprintf(`<span class="%s">%.2f</span>`, cls, *p))
+			return template.HTML(fmt.Sprintf(`<span class="%s">%.2f</span>`, pnlSign(*p), *p))
 		},
 		// sparkPolyline scales a []float64 into the `points="x,y x,y …"` string
 		// for an inline <svg><polyline></svg> sparkline. Coordinates fit a
@@ -619,39 +615,15 @@ func (h *Handlers) funcMap() template.FuncMap {
 		"hasGexContext": hasGexContext,
 		// pnlSign is the sentiment class for a signed amount: colour follows
 		// the SIGN, never the column - a "worst" that is positive is green.
-		"pnlSign": func(v float64) string {
-			switch {
-			case v > 0:
-				return "pnl-pos"
-			case v < 0:
-				return "pnl-neg"
-			}
-			return ""
-		},
+		"pnlSign": pnlSign,
 		// groupTrades folds copy sets (the same decision filled on
 		// several accounts within two seconds) into one row per decision for
 		// the journal trade tables; see groupLinkedTrades.
 		"groupTrades": groupLinkedTrades,
-		// cellClass picks a calendar-cell color class based on net P&L magnitude.
-		// Threshold is rough: $100 / $-100 separates "regular day" from "big day".
-		"cellClass": func(netPnl float64, hasData bool) string {
-			if !hasData {
-				return ""
-			}
-			switch {
-			case netPnl >= 100:
-				return "has-pnl-pos-strong"
-			case netPnl > 0:
-				return "has-pnl-pos"
-			case netPnl <= -100:
-				return "has-pnl-neg-strong"
-			case netPnl < 0:
-				return "has-pnl-neg"
-			}
-			return ""
-		},
-		"mul": func(a, b float64) float64 { return a * b },
-		"add": func(a, b int) int { return a + b },
+		// Calendar colours: a day counts as big from 100, a week from 500.
+		"cellClass": func(net float64, hasData bool) string { return pnlBand("has-pnl-", net, hasData, 100) },
+		"mul":       func(a, b float64) float64 { return a * b },
+		"add":       func(a, b int) int { return a + b },
 		"div": func(a, b float64) float64 {
 			if b == 0 {
 				return 0
@@ -716,22 +688,7 @@ func (h *Handlers) funcMap() template.FuncMap {
 		},
 		// weekCellClass tints a Saturday cell by the *week* net P&L. Threshold
 		// is $500 vs $100 for daily — weekly aggregates are naturally bigger.
-		"weekCellClass": func(netPnl float64, hasData bool) string {
-			if !hasData {
-				return ""
-			}
-			switch {
-			case netPnl >= 500:
-				return "week-pos-strong"
-			case netPnl > 0:
-				return "week-pos"
-			case netPnl <= -500:
-				return "week-neg-strong"
-			case netPnl < 0:
-				return "week-neg"
-			}
-			return ""
-		},
+		"weekCellClass": func(net float64, hasData bool) string { return pnlBand("week-", net, hasData, 500) },
 	}
 }
 
@@ -1043,4 +1000,31 @@ func (h *Handlers) now() time.Time {
 		return h.Now()
 	}
 	return time.Now()
+}
+
+// pnlSign is the colour class of a signed figure, "" for zero.
+func pnlSign(v float64) string {
+	switch {
+	case v > 0:
+		return "pnl-pos"
+	case v < 0:
+		return "pnl-neg"
+	}
+	return ""
+}
+
+// pnlBand is a calendar cell's class: prefix + pos or neg, "-strong" from
+// strong on, "" without data or at zero.
+func pnlBand(prefix string, net float64, hasData bool, strong float64) string {
+	switch {
+	case !hasData || net == 0:
+		return ""
+	case net >= strong:
+		return prefix + "pos-strong"
+	case net > 0:
+		return prefix + "pos"
+	case net <= -strong:
+		return prefix + "neg-strong"
+	}
+	return prefix + "neg"
 }

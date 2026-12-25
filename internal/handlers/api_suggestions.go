@@ -33,7 +33,7 @@ func (h *Handlers) apiSuggestions(ctx context.Context, entryID int64) []apiSugge
 		switch s.Kind {
 		case journal.SuggestStrategy:
 			if id, err := strconv.ParseInt(s.Value, 10, 64); err == nil {
-				if st, err := h.Queries.GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: userID(ctx)}); err == nil {
+				if st, err := h.rq().GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: userID(ctx)}); err == nil {
 					name = st.Name
 				}
 			}

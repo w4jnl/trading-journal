@@ -156,7 +156,7 @@ type positionPlanBody struct {
 // position with the given source. The account must be the caller's and the
 // position open; errors carry a status.
 func (h *Handlers) applyPositionPlan(ctx context.Context, accountID int64, symbol string, in positionPlanBody, source string) (apiPosition, int, error) {
-	if _, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: accountID, UserID: userID(ctx)}); err != nil {
+	if _, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: accountID, UserID: userID(ctx)}); err != nil {
 		return apiPosition{}, http.StatusNotFound, errors.New("account not found")
 	}
 	for _, v := range []*float64{in.Stop, in.Risk, in.Target} {

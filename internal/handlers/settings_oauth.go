@@ -31,7 +31,7 @@ func (h *Handlers) oauthGrantRows(ctx context.Context) []oauthGrantRow {
 	if h.OAuth == nil {
 		return nil
 	}
-	rows, err := h.Queries.ListOAuthGrantsForUser(ctx, userID(ctx))
+	rows, err := h.rq().ListOAuthGrantsForUser(ctx, userID(ctx))
 	if err != nil {
 		h.logger().Warn("settings: list oauth grants", "err", err)
 		return nil

@@ -26,7 +26,7 @@ var errNoAIProvider = errors.New("no AI provider: add your API key in Settings >
 func (h *Handlers) aiUserKeys() bool { return h.AISecrets != nil }
 
 // aiPossible reports whether this server can run AI for anyone: a default
-// client, or per-user keys. main.go creates AIJobs exactly when it is true.
+// client, or per-user keys. cmd/server creates AIJobs exactly when it is true.
 func (h *Handlers) aiPossible() bool { return h.AI != nil || h.aiUserKeys() }
 
 // aiFor returns the client the calling user's AI work for task runs on, and
@@ -36,7 +36,7 @@ func (h *Handlers) aiPossible() bool { return h.AI != nil || h.aiUserKeys() }
 // server default, else errNoAIProvider.
 func (h *Handlers) aiFor(ctx context.Context, task aiTask) (ai.Client, aiModelRef, error) {
 	if h.aiUserKeys() {
-		row, err := h.Queries.GetUserAISettings(ctx, userID(ctx))
+		row, err := h.rq().GetUserAISettings(ctx, userID(ctx))
 		switch {
 		case err == nil:
 			tier := task.Tier()
@@ -73,7 +73,7 @@ func (h *Handlers) aiFor(ctx context.Context, task aiTask) (ai.Client, aiModelRe
 // row where it names one, else the main setting from row.
 func (h *Handlers) aiTierChoice(ctx context.Context, row models.UserAiSetting, tier aiTier) (model, effort string, err error) {
 	model, effort = row.Model, row.Effort
-	t, err := h.Queries.GetUserAITier(ctx, models.GetUserAITierParams{UserID: row.UserID, Tier: string(tier)})
+	t, err := h.rq().GetUserAITier(ctx, models.GetUserAITierParams{UserID: row.UserID, Tier: string(tier)})
 	switch {
 	case err == nil:
 		if t.Model != "" {

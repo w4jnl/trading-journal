@@ -144,7 +144,7 @@ func (h *Handlers) mcpLessonsResource(ctx context.Context, req mcpgo.ReadResourc
 func (h *Handlers) mcpPlaybooksResource(ctx context.Context, req mcpgo.ReadResourceRequest) ([]mcpgo.ResourceContents, error) {
 	var list []map[string]any
 	if h.Queries != nil {
-		if strats, err := h.Queries.ListActiveStrategies(ctx, userID(ctx)); err == nil {
+		if strats, err := h.rq().ListActiveStrategies(ctx, userID(ctx)); err == nil {
 			for _, s := range strats {
 				list = append(list, map[string]any{"id": s.ID, "name": s.Name, "playbook": s.Body})
 			}
@@ -172,7 +172,7 @@ func (h *Handlers) lessonsLedger(ctx context.Context, from, to string, openOnly 
 	if to == "" {
 		to = now.Format("2006-01-02")
 	}
-	rows, err := h.Queries.ListLessonsBetween(ctx, models.ListLessonsBetweenParams{UserID: userID(ctx), Day: from, Day_2: to})
+	rows, err := h.rq().ListLessonsBetween(ctx, models.ListLessonsBetweenParams{UserID: userID(ctx), Day: from, Day_2: to})
 	if err != nil {
 		return out
 	}

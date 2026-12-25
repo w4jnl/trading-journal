@@ -66,7 +66,7 @@ func (h *Handlers) userAILanguage(ctx context.Context) string {
 	if lang := aiLanguageOverride(ctx); lang != "" {
 		return lang
 	}
-	u, err := h.Queries.GetUserByID(ctx, userID(ctx))
+	u, err := h.rq().GetUserByID(ctx, userID(ctx))
 	if err != nil {
 		return ""
 	}
@@ -424,7 +424,7 @@ func (h *Handlers) aiEntryContext(ctx context.Context, e models.JournalEntry, tz
 	}
 
 	if e.StrategyID != nil {
-		if s, err := h.Queries.GetStrategy(ctx, models.GetStrategyParams{ID: *e.StrategyID, UserID: userID(ctx)}); err == nil {
+		if s, err := h.rq().GetStrategy(ctx, models.GetStrategyParams{ID: *e.StrategyID, UserID: userID(ctx)}); err == nil {
 			out["assignedStrategy"] = map[string]any{"id": s.ID, "name": s.Name, "playbook": s.Body}
 		}
 	}
@@ -432,9 +432,9 @@ func (h *Handlers) aiEntryContext(ctx context.Context, e models.JournalEntry, tz
 	// and its checklist: the checklist states the playbook's hard conditions
 	// (the market, the session window, the trigger), which is what the
 	// verdict rule tells the model to test the trade against.
-	if strats, err := h.Queries.ListActiveStrategies(ctx, userID(ctx)); err == nil && len(strats) > 0 {
+	if strats, err := h.rq().ListActiveStrategies(ctx, userID(ctx)); err == nil && len(strats) > 0 {
 		checklists := map[int64][]string{}
-		if items, err := h.Queries.ListChecklistItemsForUser(ctx, userID(ctx)); err == nil {
+		if items, err := h.rq().ListChecklistItemsForUser(ctx, userID(ctx)); err == nil {
 			for _, it := range items {
 				checklists[it.StrategyID] = append(checklists[it.StrategyID], it.Text)
 			}
@@ -528,7 +528,7 @@ func (h *Handlers) analyzeEntry(ctx context.Context, entryID int64, force bool) 
 		res.Skipped = true
 		return res, nil
 	}
-	e, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: entryID, UserID: userIDPtr(ctx)})
+	e, err := h.rq().GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: entryID, UserID: userIDPtr(ctx)})
 	if err != nil {
 		return res, fmt.Errorf("load entry %d: %w", entryID, err)
 	}
@@ -562,7 +562,7 @@ func (h *Handlers) analyzeEntry(ctx context.Context, entryID int64, force bool) 
 	var resolvedSID int64
 	var strategyName string
 	if v.Strategy != "" {
-		strats, _ := h.Queries.ListActiveStrategies(ctx, userID(ctx))
+		strats, _ := h.rq().ListActiveStrategies(ctx, userID(ctx))
 		if resolvedSID = resolveStrategyID(v.Strategy, strats); resolvedSID > 0 {
 			for _, st := range strats {
 				if st.ID == resolvedSID {
@@ -781,6 +781,6 @@ func aiGenerate(ctx context.Context, client ai.Client, req ai.Request) (string, 
 // userSendsChart reports whether the calling user sends the chart image with
 // trade reviews (Settings > AI).
 func (h *Handlers) userSendsChart(ctx context.Context) bool {
-	u, err := h.Queries.GetUserByID(ctx, userID(ctx))
+	u, err := h.rq().GetUserByID(ctx, userID(ctx))
 	return err == nil && u.AiSendChart != 0
 }

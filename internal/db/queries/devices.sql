@@ -16,10 +16,6 @@ SELECT * FROM devices WHERE token = ? AND user_id = ?;
 -- name: ListDevicesForUser :many
 SELECT * FROM devices WHERE user_id = ? ORDER BY created_at, id;
 
--- name: ListDevicesWithStartToken :many
--- The user's phones that can start the Session activity by push.
-SELECT * FROM devices WHERE user_id = ? AND activity_start_token IS NOT NULL AND activity_start_token <> '';
-
 -- name: UpdateDevicePrefs :execrows
 UPDATE devices SET prefs = ?, last_seen_at = CURRENT_TIMESTAMP WHERE token = ? AND user_id = ?;
 

@@ -52,7 +52,7 @@ type balanceInputs struct {
 
 func (h *Handlers) loadBalanceInputs(ctx context.Context) (balanceInputs, error) {
 	in := balanceInputs{anchors: map[int64][]BalanceAnchor{}, deltas: map[int64][]tradeDelta{}}
-	anchorRows, err := h.Queries.ListBalanceAnchors(ctx, auth.MustUser(ctx).ID)
+	anchorRows, err := h.rq().ListBalanceAnchors(ctx, auth.MustUser(ctx).ID)
 	if err != nil {
 		return in, fmt.Errorf("list balance_anchors: %w", err)
 	}
@@ -61,7 +61,7 @@ func (h *Handlers) loadBalanceInputs(ctx context.Context) (balanceInputs, error)
 			ID: r.ID, AccountID: r.AccountID, AnchorDate: r.AnchorDate, Balance: r.Balance, Note: r.Note,
 		})
 	}
-	tradeRows, err := h.Queries.ListClosedTradeDeltasOrdered(ctx, auth.MustUser(ctx).ID)
+	tradeRows, err := h.rq().ListClosedTradeDeltasOrdered(ctx, auth.MustUser(ctx).ID)
 	if err != nil {
 		return in, fmt.Errorf("list trades: %w", err)
 	}
@@ -164,7 +164,7 @@ func (h *Handlers) loadTradeBalances(ctx context.Context) (map[int64]*float64, e
 		NetPnl   float64
 	}
 	uid := auth.MustUser(ctx).ID
-	anchorRows, err := h.Queries.ListBalanceAnchors(ctx, uid)
+	anchorRows, err := h.rq().ListBalanceAnchors(ctx, uid)
 	if err != nil {
 		return nil, fmt.Errorf("anchors: %w", err)
 	}
@@ -175,7 +175,7 @@ func (h *Handlers) loadTradeBalances(ctx context.Context) (map[int64]*float64, e
 	if len(anchorsByAccount) == 0 {
 		return map[int64]*float64{}, nil
 	}
-	tradeRows, err := h.Queries.ListClosedTradeDeltasOrdered(ctx, uid)
+	tradeRows, err := h.rq().ListClosedTradeDeltasOrdered(ctx, uid)
 	if err != nil {
 		return nil, fmt.Errorf("trades: %w", err)
 	}
@@ -252,7 +252,7 @@ func (h *Handlers) AccountsAddBalance(w http.ResponseWriter, r *http.Request) {
 
 	// Ownership: the anchor's account must be the caller's. UpsertBalanceAnchor
 	// is keyed on account_id alone and trusts this check.
-	if _, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: accountID, UserID: auth.MustUser(ctx).ID}); err != nil {
+	if _, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: accountID, UserID: auth.MustUser(ctx).ID}); err != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -295,7 +295,7 @@ func (h *Handlers) BalanceDelete(w http.ResponseWriter, r *http.Request) {
 	// belongs to so we can re-render that account's balance cell. Look
 	// it up before deleting (the row is gone afterwards).
 	var accountID int64
-	scanErr := h.DB.QueryRowContext(ctx,
+	scanErr := h.rdb().QueryRowContext(ctx,
 		`SELECT account_id FROM balance_anchors WHERE id = ?`, anchorID).Scan(&accountID)
 	if scanErr != nil && !errors.Is(scanErr, sql.ErrNoRows) {
 		h.serverError(w, fmt.Errorf("lookup anchor: %w", scanErr))
@@ -322,7 +322,7 @@ func (h *Handlers) BalanceDelete(w http.ResponseWriter, r *http.Request) {
 // the bulk-edit form on the rest of the page).
 func (h *Handlers) renderBalanceCell(w http.ResponseWriter, r *http.Request, accountID int64, toastMsg string) {
 	ctx := r.Context()
-	acct, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: accountID, UserID: auth.MustUser(ctx).ID})
+	acct, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: accountID, UserID: auth.MustUser(ctx).ID})
 	if err != nil {
 		h.serverError(w, fmt.Errorf("load account: %w", err))
 		return

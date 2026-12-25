@@ -66,9 +66,10 @@ func TestReviewsLifecycle(t *testing.T) {
 func TestReviewsPerUserLimit(t *testing.T) {
 	r := NewReviews(nil, 2)
 	var running, peak atomic.Int64
-	release := make(chan struct{})
+	release, started := make(chan struct{}), make(chan struct{}, 5)
 	for i := int64(0); i < 5; i++ {
 		r.Start(7, 200+i, nil, func(context.Context) error {
+			defer func() { running.Add(-1) }()
 			n := running.Add(1)
 			for {
 				p := peak.Load()
@@ -76,15 +77,13 @@ func TestReviewsPerUserLimit(t *testing.T) {
 					break
 				}
 			}
+			started <- struct{}{}
 			<-release
-			running.Add(-1)
 			return nil
 		})
 	}
-	time.Sleep(100 * time.Millisecond)
-	if peak.Load() != 2 {
-		t.Errorf("peak concurrency = %d, want 2", peak.Load())
-	}
+	<-started // two run
+	<-started
 	for i := int64(0); i < 5; i++ {
 		if !r.EntryPending(200 + i) {
 			t.Errorf("entry %d not pending while queued", 200+i)
@@ -93,6 +92,11 @@ func TestReviewsPerUserLimit(t *testing.T) {
 	close(release)
 	if err := r.Wait(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+	// Read once all five are through: a third one running beside the first
+	// two would have raised it, whenever that happened.
+	if peak.Load() != 2 {
+		t.Errorf("peak concurrency = %d, want 2", peak.Load())
 	}
 }
 

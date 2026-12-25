@@ -26,12 +26,12 @@ import (
 // Core pages must answer 200 (and their live fragments must carry the
 // out-of-band swap); auxiliary routes whose backend is not wired in the
 // fixture (market data, GEX, AI) may answer a clean 4xx but never a 5xx or
-// a panic. A guard compares the table below with cmd/server/main.go so a
+// a panic. A guard compares the table below with routes.go and cmd/server/server.go so a
 // route added there without a smoke entry fails here.
 
 type smokeRoute struct {
-	pattern string       // as registered in main.go
-	handler http.Handler // the handler main.go mounts
+	pattern string       // as registered in routes.go
+	handler http.Handler // the handler it mounts
 	core    bool         // must be 200 (the root must redirect to /dashboard)
 	query   string       // optional query string
 }
@@ -135,7 +135,7 @@ func newSmokeFixture(t *testing.T) *smokeFixture {
 	}
 }
 
-// routes mirrors the GET table in cmd/server/main.go (checked by
+// routes mirrors the GET routes of routes.go and cmd/server/server.go (checked by
 // TestSmokeRoutesMatchMain). Patterns use the same placeholders.
 func (f *smokeFixture) routes() []smokeRoute {
 	h := f.h
@@ -200,7 +200,7 @@ func (f *smokeFixture) routes() []smokeRoute {
 	}
 }
 
-// smokeSkip are GET patterns main.go mounts that the fixture cannot drive:
+// smokeSkip are mounted GET patterns that the fixture cannot drive:
 // static files, the health probe closure, OAuth consent (needs the server).
 // smokeSkip: not pages. /api/v1/events is the key-authenticated SSE stream
 // mounted outside the write timeout.
@@ -310,17 +310,19 @@ func unversionedScripts(body string) []string {
 	return bad
 }
 
-// Drift guard: the GET patterns mounted in cmd/server/main.go must equal the
+// Drift guard: the GET patterns mounted in routes.go and cmd/server/server.go must equal the
 // smoke table plus the documented skips, in both directions.
-func TestSmokeRoutesMatchMain(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "cmd", "server", "main.go"))
-	if err != nil {
-		t.Skipf("main.go not readable: %v", err)
-	}
+func TestSmokeRoutesMatchTable(t *testing.T) {
 	re := regexp.MustCompile(`"GET (/[^"]*)"`)
 	inMain := map[string]bool{}
-	for _, m := range re.FindAllStringSubmatch(string(src), -1) {
-		inMain[m[1]] = true
+	for _, file := range []string{"routes.go", filepath.Join("..", "..", "cmd", "server", "server.go")} {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range re.FindAllStringSubmatch(string(src), -1) {
+			inMain[m[1]] = true
+		}
 	}
 	f := &smokeFixture{h: &Handlers{}}
 	inTable := map[string]bool{}
@@ -341,9 +343,9 @@ func TestSmokeRoutesMatchMain(t *testing.T) {
 	sort.Strings(missing)
 	sort.Strings(stale)
 	if len(missing) > 0 {
-		t.Errorf("GET routes in main.go without a smoke entry (add to routes() or smokeSkip): %v", missing)
+		t.Errorf("GET routes without a smoke entry (add to routes() or smokeSkip): %v", missing)
 	}
 	if len(stale) > 0 {
-		t.Errorf("smoke entries no longer mounted in main.go: %v", stale)
+		t.Errorf("smoke entries no longer mounted: %v", stale)
 	}
 }

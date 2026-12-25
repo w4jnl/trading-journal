@@ -57,7 +57,7 @@ type syncJob struct {
 // A nil *SyncService is a valid no-op receiver on the enqueue methods, so
 // handlers can call them unconditionally (mirrors marketdata.Prefetcher).
 // SyncOptions bundles the cadence/throttle knobs from config - the shared
-// queue's options, named here so main.go reads naturally.
+// queue's options, named here so cmd/server reads naturally.
 type SyncOptions = syncqueue.Options
 
 type SyncService struct {

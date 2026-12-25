@@ -45,7 +45,7 @@ func (h *Handlers) NudgesTake(w http.ResponseWriter, r *http.Request) {
 	uid := userID(ctx)
 	nudgeTakeMu.Lock()
 	defer nudgeTakeMu.Unlock()
-	rows, err := h.Queries.ListUndeliveredNudges(ctx, models.ListUndeliveredNudgesParams{
+	rows, err := h.rq().ListUndeliveredNudges(ctx, models.ListUndeliveredNudgesParams{
 		UserID: uid, CreatedAt: time.Now().UTC().Add(-nudgeStale).Truncate(time.Second),
 	})
 	if err != nil {

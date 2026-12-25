@@ -13,6 +13,7 @@ built against it carries the same marketing version.
 - Every account an import creates waits for your Confirm: its type is a guess. IBKR and AMP accounts start as Live instead of Prop · Eval, so their equity is no longer counted with the evaluations. Accounts that exist already keep their type.
 - A MotiveWave export without the Order ID column is refused when it covers a period that already has fills from e-mail; it used to double them.
 - Deleting an account takes its legs out of the copy sets at once.
+- Pages and the API no longer wait behind an import, a broker sync or the nightly backup for their reads.
 - A user folder made in `imports/inbox/` while the server runs, or a user created after their folder, is picked up within a minute.
 - Stopping the server finishes the import it is in and leaves waiting files in the inbox, where they used to land in `failed/` with "context canceled"; an open phone connection no longer uses up the time the AI reviews need to finish.
 - `/healthz` no longer reports the database down while an import or a backup is writing.

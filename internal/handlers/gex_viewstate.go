@@ -94,7 +94,7 @@ func (h *Handlers) gexStickyRedirect(w http.ResponseWriter, r *http.Request, pag
 	if r.PathValue("market") != "" || r.URL.RawQuery != "" {
 		return false
 	}
-	stored, err := h.Queries.GetViewPref(r.Context(), models.GetViewPrefParams{
+	stored, err := h.rq().GetViewPref(r.Context(), models.GetViewPrefParams{
 		UserID: userID(r.Context()),
 		Page:   page,
 	})

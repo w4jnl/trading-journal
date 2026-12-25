@@ -586,12 +586,10 @@ hr {
 /* ---- Layout utilities ----------------------------------------------------- */
 
 .stack { display: flex; flex-direction: column; gap: 12px; }
-.stack-sm { display: flex; flex-direction: column; gap: 8px; }
-.stack-lg { display: flex; flex-direction: column; gap: 24px; }
 
 .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .row-sm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.row-end { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 
 .grid-auto {
@@ -600,10 +598,9 @@ hr {
   gap: var(--gap, 12px);
 }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap, 12px); }
-.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--gap, 12px); }
 
 @media (max-width: 768px) {
-  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .grid-2 { grid-template-columns: 1fr; }
   /* Auto-fit can keep packing too tight on narrow viewports; collapse early. */
   .grid-auto { grid-template-columns: 1fr 1fr !important; }
 }
@@ -653,7 +650,7 @@ hr {
   box-shadow: var(--shadow-1);
 }
 .card--compact { padding: 12px; }
-.card--flat    { box-shadow: none; }
+
 .card--bare    { padding: 0; }
 .card--accent  { border-left: 3px solid var(--accent); }
 .card--pos     { border-left: 3px solid var(--pos); }
@@ -733,9 +730,6 @@ hr {
 .btn--danger:hover { filter: brightness(0.92); color: var(--on-neg); }
 
 .btn--sm  { height: 28px; padding: 0 10px; font-size: var(--fs-12); }
-.btn--lg  { height: 38px; padding: 0 16px; font-size: var(--fs-14); }
-.btn--icon { width: 32px; padding: 0; }
-.btn--icon.btn--sm { width: 28px; }
 
 /* For raw <button> elements that haven't migrated yet — match default to secondary. */
 button:not(.btn):not([class*="btn"]) {
@@ -828,7 +822,6 @@ select:not(.no-style), .select {
 }
 
 /* Mono-style textareas for journal entries */
-.textarea-mono { font-family: var(--font-mono); font-size: var(--fs-13); line-height: 1.55; }
 
 /* ---- Pill / badge --------------------------------------------------------- */
 
@@ -1180,12 +1173,6 @@ a:hover > .icon-journal,
   font-weight: var(--fw-semibold);
   letter-spacing: -0.005em;
 }
-.num--sm {
-  font-family: var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--fs-13);
-  font-weight: var(--fw-medium);
-}
 
 /* ---- Card variants (v2) --------------------------------------------------- */
 
@@ -1196,8 +1183,6 @@ a:hover > .icon-journal,
   box-shadow: var(--shadow-2);
   border: 1px solid var(--border);
 }
-.card--sm { padding: 8px 12px; }
-.card--lg { padding: 20px; }
 
 /* Card title with trailing action slot (e.g. "All trades →").
    Use as: <div class="card-title-row"><span class="card-title">…</span><a class="card-title__action">…</a></div> */
@@ -1235,13 +1220,9 @@ a:hover > .icon-journal,
 }
 .pnl-chip--pos { background: var(--pos-text); color: var(--on-pos); } /* white on --pos measured 2.3:1 */
 .pnl-chip--neg { background: var(--neg-text); color: var(--on-neg); }
-.pnl-chip--flat {
-  background: var(--bg-sunken);
-  color: var(--fg-muted);
-  border: 1px solid var(--border);
-}
+
 /* Hero-sized variant for dashboards */
-.pnl-chip--lg { padding: 8px 14px; font-size: var(--fs-28); letter-spacing: -0.015em; }
+
 .pnl-chip--hero { padding: 12px 18px; font-size: var(--font-display-size); letter-spacing: -0.02em; }
 
 /* Soft variants — same hue family, less aggressive. Use for table cells. */
@@ -1350,25 +1331,6 @@ a:hover > .icon-journal,
   to   { opacity: 0; transform: translateY(-6px); }
 }
 
-/* ---- Skeleton loaders ----------------------------------------------------- */
-
-.skeleton {
-  background: linear-gradient(90deg, var(--bg-sunken) 0%, var(--bg-hover) 50%, var(--bg-sunken) 100%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
-  border-radius: var(--r-md);
-  display: block;
-  min-height: 14px;
-}
-.skeleton--text  { height: 14px; border-radius: var(--r-sm); margin: 4px 0; }
-.skeleton--title { height: 22px; width: 60%; }
-.skeleton--row   { height: 32px; }
-.skeleton--chart { height: 240px; }
-@keyframes shimmer {
-  from { background-position: 200% 0; }
-  to   { background-position: -200% 0; }
-}
-
 /* ---- Sticky action bar (safe-area-aware) --------------------------------- */
 
 .sticky-action-bar {
@@ -1409,13 +1371,6 @@ a:hover > .icon-journal,
   .col-span-3, .col-span-4, .col-span-6, .col-span-8, .col-span-9 { grid-column: span 12; }
 }
 
-/* ---- Sentiment row-tint (table rows) ------------------------------------- */
-
-/* Subtle left-edge tint so the eye picks out winners/losers in long lists
-   without dyeing the whole row. Apply on <tr class="row-tint--pos"> etc. */
-tbody tr.row-tint--pos td:first-child { box-shadow: inset 3px 0 0 var(--pos); }
-tbody tr.row-tint--neg td:first-child { box-shadow: inset 3px 0 0 var(--neg); }
-
 /* ---- Reduced motion ------------------------------------------------------- */
 
 /* Respect user preference: collapse durations to 0 and disable the playful
@@ -1435,7 +1390,7 @@ tbody tr.row-tint--neg td:first-child { box-shadow: inset 3px 0 0 var(--neg); }
   .icon-journal { transition: none; }
   a:hover > .icon-journal,
   .trade-row:hover .icon-journal { transform: none; }
-  .skeleton { animation: none; }
+
 }
 
 /* ---- Journal editor (v2) -------------------------------------------------- */
@@ -1490,7 +1445,6 @@ tbody tr.row-tint--neg td:first-child { box-shadow: inset 3px 0 0 var(--neg); }
   font-family: var(--font-sans);
 }
 .je-btn:hover { background: var(--bg-hover); color: var(--fg); }
-.je-btn.je-btn--active { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; }
 
 .journal-editor__write,
 .journal-editor__preview {
@@ -1554,38 +1508,6 @@ tbody tr.row-tint--neg td:first-child { box-shadow: inset 3px 0 0 var(--neg); }
   font-weight: var(--fw-semibold);
   pointer-events: none;
   z-index: 2;
-}
-
-/* Slash menu popup */
-.je-slash {
-  position: absolute;
-  z-index: 5;
-  min-width: 200px;
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-3);
-  padding: 4px;
-  font-size: var(--fs-13);
-}
-.je-slash-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
-  border-radius: var(--r-sm);
-  cursor: pointer;
-  color: var(--fg);
-  white-space: nowrap;
-}
-.je-slash-item[aria-selected="true"],
-.je-slash-item:hover { background: var(--accent-soft); color: var(--accent-text); }
-.je-slash-item .je-slash-kind {
-  font-size: var(--fs-11);
-  color: var(--fg-subtle);
-  margin-left: auto;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 /* Templates / Recall dropdown — shared styles. Portaled to <body> and
@@ -1953,8 +1875,7 @@ body[data-ai="off"] .ai-action { display: none !important; }
 .ai-analyze { display: inline-flex; align-items: center; gap: 6px; }
 .journal-title-row .ai-analyze { margin-left: auto; }
 .journal-title-row .id-ref + .ai-analyze { margin-left: 0; }
-.set-note { max-height: 420px; overflow-y: auto; margin-bottom: 12px; padding: 10px 12px;
-  border: 1px solid var(--border); border-radius: 8px; }
+
 .ai-analyze--pending { font-size: var(--fs-12); color: var(--fg-muted); }
 .ai-lock-note { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; font-size: var(--fs-13); color: var(--fg-muted); }
 /* A note under AI review: no editing until the review lands (the server
@@ -2158,11 +2079,10 @@ tr.trade-row.htmx-request { opacity: 0.55; cursor: progress; }
 .mt-12  { margin-top: 12px; }
 .mt-16  { margin-top: 16px; }
 .mb-8   { margin-bottom: 8px; }
-.mb-12  { margin-bottom: 12px; }
+
 .mb-16  { margin-bottom: 16px; }
 .ml-auto { margin-left: auto; }
 .tar    { text-align: right; }
-.tac    { text-align: center; }
 
 /* Per-type account equity summary (dashboard hero + analytics). */
 table.equity-breakdown { width: 100%; max-width: 560px; border-collapse: collapse; margin-top: 4px; }
@@ -2492,7 +2412,6 @@ tr.trade-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -
    field (and the page) to its longest option. */
 .txn-filter .field { min-width: 0; max-width: 100%; }
 .txn-filter select, .txn-filter input { max-width: 100%; }
-
 
 /* ---- Review pass (2026-10) ------------------------------------------------ */
 

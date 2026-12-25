@@ -119,7 +119,6 @@ type StateFunc func(ctx context.Context, uid int64) (*SessionState, error)
 type liveMemory struct {
 	lastSent time.Time
 	lastKey  string
-	ended    string // the day an end was sent, so it is not sent again
 }
 
 // trim bounds the state for the payload and stamps it: the legs of the

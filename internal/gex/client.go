@@ -3,7 +3,7 @@
 // gamma regime, flip side, and wall distances that were live at the trade's
 // entry and exit moments (design §8 / P4).
 //
-// main.go maps config.GEX onto Options so this package never imports
+// cmd/server maps config.GEX onto Options so this package never imports
 // internal/config (mirrors ai / marketdata).
 package gex
 

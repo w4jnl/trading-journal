@@ -29,7 +29,7 @@ import (
 // connector) can read trades + journal and create/append entries without the
 // key ever appearing in a prompt - it lives in the connector config and is
 // verified by the same auth.APIKeyAuth.Middleware that guards /api/* (which is
-// why MCPHandler is mounted behind it in main.go). The middleware injects the
+// why MCPHandler is mounted behind it in cmd/server). The middleware injects the
 // resolved auth.User into the request context; WithHTTPContextFunc forwards that
 // context to every tool handler, so the handlers below reuse userID(ctx)-scoped
 // loaders unchanged.
@@ -479,7 +479,7 @@ func (h *Handlers) mcpGetJournalEntry(ctx context.Context, req mcpgo.CallToolReq
 	if err != nil {
 		return mcpgo.NewToolResultError(err.Error()), nil
 	}
-	e, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(ctx)})
+	e, err := h.rq().GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(ctx)})
 	if errors.Is(err, sql.ErrNoRows) {
 		return mcpgo.NewToolResultError("entry not found"), nil
 	}
@@ -494,7 +494,7 @@ func (h *Handlers) mcpGetJournalEntry(ctx context.Context, req mcpgo.CallToolReq
 }
 
 func (h *Handlers) mcpListStrategies(ctx context.Context, _ mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
-	rows, err := h.Queries.ListActiveStrategies(ctx, userID(ctx))
+	rows, err := h.rq().ListActiveStrategies(ctx, userID(ctx))
 	if err != nil {
 		return mcpgo.NewToolResultError("could not list strategies"), nil
 	}
@@ -527,7 +527,7 @@ func (h *Handlers) mcpGetChartImage(ctx context.Context, req mcpgo.CallToolReque
 	switch {
 	case mcpOptInt(req, "tradeId") != nil:
 		id := *mcpOptInt(req, "tradeId")
-		if _, err := h.Queries.GetTradeByID(ctx, models.GetTradeByIDParams{ID: id, UserID: userID(ctx)}); err != nil {
+		if _, err := h.rq().GetTradeByID(ctx, models.GetTradeByIDParams{ID: id, UserID: userID(ctx)}); err != nil {
 			return mcpgo.NewToolResultError("trade not found"), nil
 		}
 		t, err := loadOneTrade(ctx, h.DB, id)
@@ -537,7 +537,7 @@ func (h *Handlers) mcpGetChartImage(ctx context.Context, req mcpgo.CallToolReque
 		trades, label = t, fmt.Sprintf("trade %d", id)
 	case mcpOptInt(req, "entryId") != nil:
 		id := *mcpOptInt(req, "entryId")
-		e, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(ctx)})
+		e, err := h.rq().GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(ctx)})
 		if err != nil {
 			return mcpgo.NewToolResultError("entry not found"), nil
 		}
@@ -648,7 +648,7 @@ func (h *Handlers) mcpAppendNote(ctx context.Context, req mcpgo.CallToolRequest)
 	if note == "" {
 		return mcpgo.NewToolResultError("note is empty"), nil
 	}
-	e, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: int64(id), UserID: userIDPtr(ctx)})
+	e, err := h.rq().GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: int64(id), UserID: userIDPtr(ctx)})
 	if errors.Is(err, sql.ErrNoRows) {
 		return mcpgo.NewToolResultError("entry not found"), nil
 	}

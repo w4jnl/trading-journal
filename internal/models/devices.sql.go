@@ -200,45 +200,6 @@ func (q *Queries) ListDevicesForUser(ctx context.Context, userID int64) ([]Devic
 	return items, nil
 }
 
-const listDevicesWithStartToken = `-- name: ListDevicesWithStartToken :many
-SELECT id, user_id, token, name, sandbox, bundle_id, prefs, activity_start_token, created_at, last_seen_at FROM devices WHERE user_id = ? AND activity_start_token IS NOT NULL AND activity_start_token <> ''
-`
-
-// The user's phones that can start the Session activity by push.
-func (q *Queries) ListDevicesWithStartToken(ctx context.Context, userID int64) ([]Device, error) {
-	rows, err := q.db.QueryContext(ctx, listDevicesWithStartToken, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Device
-	for rows.Next() {
-		var i Device
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.Token,
-			&i.Name,
-			&i.Sandbox,
-			&i.BundleID,
-			&i.Prefs,
-			&i.ActivityStartToken,
-			&i.CreatedAt,
-			&i.LastSeenAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listUsersWithDevices = `-- name: ListUsersWithDevices :many
 SELECT DISTINCT user_id FROM devices ORDER BY user_id
 `

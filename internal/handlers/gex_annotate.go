@@ -67,7 +67,7 @@ func (a *gexAnnotator) Annotate(ctx context.Context, entryID int64, t prepDayTra
 	if !ok || t.ExitPrice == nil {
 		return
 	}
-	e, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: entryID, UserID: userIDPtr(ctx)})
+	e, err := h.rq().GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: entryID, UserID: userIDPtr(ctx)})
 	if err != nil || strings.Contains(e.Body, gexMarker) {
 		return
 	}
@@ -120,7 +120,7 @@ func (h *Handlers) gexMomentSnapshots(ctx context.Context, market string, t prep
 // can be a needs_setup stub with a NULL tick spec; 0.25 is correct for every
 // root gexMarket maps, so fall back rather than dropping the annotation.
 func (h *Handlers) gexTickSize(ctx context.Context, root string) float64 {
-	if inst, err := h.Queries.GetInstrument(ctx, root); err == nil && inst.TickSize != nil && *inst.TickSize > 0 {
+	if inst, err := h.rq().GetInstrument(ctx, root); err == nil && inst.TickSize != nil && *inst.TickSize > 0 {
 		return *inst.TickSize
 	}
 	return 0.25
