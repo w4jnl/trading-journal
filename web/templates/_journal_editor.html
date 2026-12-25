@@ -36,27 +36,27 @@
             aria-pressed="{{if eq $mode "split"}}true{{else}}false{{end}}"
             title="Toggle preview pane (⌘P)">Preview</button>
     <button type="button" class="je-btn" data-je-action="insert"
-            data-je-template="## " title="Heading">H</button>
+            data-je-template="## " title="Heading" aria-label="Heading">H</button>
     <button type="button" class="je-btn" data-je-action="wrap"
-            data-je-before="**" data-je-after="**" title="Bold (⌘B)"><strong>B</strong></button>
+            data-je-before="**" data-je-after="**" title="Bold (⌘B)" aria-label="Bold"><strong>B</strong></button>
     <button type="button" class="je-btn" data-je-action="wrap"
-            data-je-before="_" data-je-after="_" title="Italic (⌘I)"><em>i</em></button>
+            data-je-before="_" data-je-after="_" title="Italic (⌘I)" aria-label="Italic"><em>i</em></button>
     <button type="button" class="je-btn" data-je-action="insert"
-            data-je-template="- " title="Bullet list">•</button>
+            data-je-template="- " title="Bullet list" aria-label="Bullet list">•</button>
     <button type="button" class="je-btn" data-je-action="wrap"
-            data-je-before="`" data-je-after="`" title="Inline code">&lt;/&gt;</button>
+            data-je-before="`" data-je-after="`" title="Inline code" aria-label="Inline code">&lt;/&gt;</button>
     <button type="button" class="je-btn" data-je-action="image"
-            title="Insert image (or paste/drop one)">img</button>
+            title="Insert image (or paste/drop one)" aria-label="Insert image">img</button>
     {{if .Templates}}
     <button type="button" class="je-btn" data-je-action="templates" style="position:relative;"
-            title="Apply template">Templates ▾</button>
+            title="Apply template" aria-haspopup="true" aria-expanded="false">Templates ▾</button>
     {{end}}
     {{if not .HideRecall}}
     <button type="button" class="je-btn" data-je-action="recall" style="position:relative;"
-            title="Look at a prior entry of the same scope">Recall ▾</button>
+            title="Look at a prior entry of the same scope" aria-haspopup="true" aria-expanded="false">Recall ▾</button>
     {{end}}
     <div class="je-spacer"></div>
-    <span class="je-status" data-je-status></span>
+    <span class="je-status" data-je-status role="status"></span>
   </div>
   <div class="journal-editor__write">
     {{/* Height comes from --je-min-h on the wrapper above; the CSS rule
@@ -65,10 +65,11 @@
     <textarea name="{{.Name}}"
               class="journal-editor__textarea"
               data-je-input
+              aria-label="Note, in Markdown"
               spellcheck="true"
               placeholder="{{.Placeholder}}">{{.Body}}</textarea>
   </div>
-  <div class="journal-editor__preview" data-je-preview aria-live="polite">
+  <div class="journal-editor__preview" data-je-preview>
     {{if .Body}}<p class="journal-editor__preview-empty">Loading preview…</p>{{else}}<p class="journal-editor__preview-empty">Nothing to preview yet.</p>{{end}}
   </div>
 </div>

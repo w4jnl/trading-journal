@@ -222,9 +222,9 @@
     if (linkForm && linkBtn && groupSel) {
       linkBtn.addEventListener('click', () => {
         const ticked = boxes().filter((b) => b.checked);
-        if (ticked.length === 0) { alert('Tick at least one trade first.'); return; }
+        if (ticked.length === 0) { toast('Tick at least one trade first.', { kind: 'warn' }); return; }
         const gid = groupSel.value;
-        if (!gid) { alert('Pick a group entry first.'); return; }
+        if (!gid) { toast('Pick a group note first.', { kind: 'warn' }); groupSel.focus(); return; }
         linkForm.querySelectorAll('input[name="trade_id"]').forEach((n) => n.remove());
         ticked.forEach((b) => {
           const hidden = document.createElement('input');
@@ -316,7 +316,7 @@
   .sel-bar.active { display: flex; }
   /* Retired-toggle row sits where the bare "<N> closed trades" copy used to. */
   .retired-toggle-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-  .retired-toggle { color: var(--accent); font-size: 12px; }
+  .retired-toggle { color: var(--accent-text); font-size: 12px; }
   .retired-toggle:hover { text-decoration: underline; }
   .retired-toggle-note { color: var(--fg-subtle); font-size: 12px; font-style: italic; }
   /* Retired-row dimming + pill — keeps the row scannable but visually
@@ -392,7 +392,7 @@
     <thead>
       <tr>
         <th class="col-sel c-sel"><input type="checkbox" id="sel-all" title="Select all on this page" aria-label="Select all trades on this page"></th>
-        <th class="c-j"></th>
+        <th class="c-j"><span class="sr-only">Note</span></th>
         {{template "sort_th" (dict "Label" "Entry time" "Col" "entry" "Class" "c-time" "Sort" $sort "Dir" $dir "Refs" $refs)}}
         {{template "sort_th" (dict "Label" "Account" "Col" "account" "Class" "c-acct" "Sort" $sort "Dir" $dir "Refs" $refs)}}
         {{template "sort_th" (dict "Label" "Symbol" "Col" "symbol" "Class" "c-sym" "Sort" $sort "Dir" $dir "Refs" $refs)}}
@@ -482,7 +482,7 @@
     <thead>
       <tr>
         <th class="c-x"></th>
-        <th class="c-j"></th>
+        <th class="c-j"><span class="sr-only">Note</span></th>
         {{template "sort_th" (dict "Label" "Entry time" "Col" "entry" "Class" "c-time" "Sort" $sort "Dir" $dir "Refs" $refs)}}
         <th class="c-set">Decision</th>
         <th class="c-dir">Dir</th>

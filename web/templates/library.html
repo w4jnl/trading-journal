@@ -151,7 +151,7 @@
     {{if .Discovery}}
     <div class="ai-found">
       <div class="ai-found__head"><strong>Found in your untagged trades</strong> <span class="muted">{{.DiscoveryModel}} · {{ltime .DiscoveryAt "datetime"}}</span>
-        <form method="post" action="/library/strategies/discover/discard" class="ml-auto"><button type="submit" class="btn btn--ghost btn--sm">Discard</button></form></div>
+        <form method="post" action="/library/strategies/discover/discard" class="ml-auto"><button type="submit" class="btn btn--secondary btn--sm">Discard</button></form></div>
       {{range .Discovery}}
       <div class="ai-found__group">
         <div class="row-sm" style="gap: 8px; align-items: center; flex-wrap: wrap;">
@@ -229,7 +229,7 @@
             <form method="post" action="/library/strategies/{{$sid}}/draft/apply" data-confirm="Replace this strategy's playbook{{if .Checklist}} and checklist{{end}} with the draft?">
               <button type="submit" class="btn btn--primary btn--sm">Use this draft</button>
             </form>
-            <form method="post" action="/library/strategies/{{$sid}}/draft/discard"><button type="submit" class="btn btn--ghost btn--sm">Discard</button></form>
+            <form method="post" action="/library/strategies/{{$sid}}/draft/discard"><button type="submit" class="btn btn--secondary btn--sm">Discard</button></form>
           </div>
         </div>
         {{end}}{{end}}
@@ -355,7 +355,7 @@
   .lib-new[open] > .lib-form { margin-top:10px; border:1px solid var(--border); border-radius: var(--r-md); background: var(--bg-elev); }
 
   .pill { background: var(--bg-sunken); color: var(--fg-muted); } /* base chrome from app.css */
-  .pill-system { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+  .pill-system { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-text); }
   .lib-empty { padding:16px; text-align:center; border:1px dashed var(--border); border-radius: var(--r-md); }
 
   .playbook-section { margin-top: 8px; padding-top: 24px; border-top: 1px solid var(--border); }

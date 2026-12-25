@@ -140,27 +140,27 @@
       <tr class="{{if .Deleted}}txn-item--deleted{{end}}">
         <td>
           <span class="tv num muted">{{ltime .ExecTime "datetime-sec"}}</span>
-          {{if not .Inline}}<input class="te" form="txn-form" type="datetime-local" step="1" name="txn.{{.ID}}.exec_time" value="{{dtlocal .ExecTime}}">{{end}}
+          {{if not .Inline}}<input class="te" form="txn-form" type="datetime-local" step="1" name="txn.{{.ID}}.exec_time" aria-label="Time, fill {{.ID}}" value="{{dtlocal .ExecTime}}">{{end}}
         </td>
         <td>
           <span class="tv"><strong>{{.Symbol}}</strong></span>
-          {{if not .Inline}}<input class="te" form="txn-form" type="text" name="txn.{{.ID}}.symbol" value="{{.Symbol}}">{{end}}
+          {{if not .Inline}}<input class="te" form="txn-form" type="text" name="txn.{{.ID}}.symbol" aria-label="Symbol, fill {{.ID}}" value="{{.Symbol}}">{{end}}
         </td>
         <td>
           <span class="tv muted">{{.SymbolRoot}}</span>
-          {{if not .Inline}}<input class="te" form="txn-form" type="text" name="txn.{{.ID}}.symbol_root" value="{{.SymbolRoot}}">{{end}}
+          {{if not .Inline}}<input class="te" form="txn-form" type="text" name="txn.{{.ID}}.symbol_root" aria-label="Root, fill {{.ID}}" value="{{.SymbolRoot}}">{{end}}
         </td>
         <td>
           <span class="tv"><span class="pill {{if eq .Side "buy"}}dir-long{{else}}dir-short{{end}}">{{.Side}}</span></span>
-          {{if not .Inline}}<select class="te" form="txn-form" name="txn.{{.ID}}.side"><option value="buy" {{if eq .Side "buy"}}selected{{end}}>buy</option><option value="sell" {{if eq .Side "sell"}}selected{{end}}>sell</option></select>{{end}}
+          {{if not .Inline}}<select class="te" form="txn-form" name="txn.{{.ID}}.side" aria-label="Side, fill {{.ID}}"><option value="buy" {{if eq .Side "buy"}}selected{{end}}>buy</option><option value="sell" {{if eq .Side "sell"}}selected{{end}}>sell</option></select>{{end}}
         </td>
         <td class="tabular">
           <span class="tv num">{{.Qty}}</span>
-          {{if not .Inline}}<input class="te" form="txn-form" type="number" step="any" min="0" name="txn.{{.ID}}.qty" value="{{.Qty}}">{{end}}
+          {{if not .Inline}}<input class="te" form="txn-form" type="number" step="any" min="0" name="txn.{{.ID}}.qty" aria-label="Quantity, fill {{.ID}}" value="{{.Qty}}">{{end}}
         </td>
         <td class="tabular">
           <span class="tv num">{{printf "%.2f" .Price}}</span>
-          {{if not .Inline}}<input class="te" form="txn-form" type="number" step="any" min="0" name="txn.{{.ID}}.price" value="{{.Price}}">{{end}}
+          {{if not .Inline}}<input class="te" form="txn-form" type="number" step="any" min="0" name="txn.{{.ID}}.price" aria-label="Price, fill {{.ID}}" value="{{.Price}}">{{end}}
         </td>
         <td class="muted" style="font-size:12px;">
           {{.AccountName}}

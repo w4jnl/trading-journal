@@ -26,8 +26,8 @@
   <label class="field"><span class="field-label">From</span><input type="date" name="from" value="{{.F.From}}"></label>
   <label class="field"><span class="field-label">To</span><input type="date" name="to" value="{{.F.To}}"></label>
   <label class="field"><span class="field-label">Time stop (min)</span><input type="number" name="timestop" min="0" step="1" value="{{if .F.TimeStop}}{{.F.TimeStop}}{{end}}" placeholder="none" style="width: 90px;"></label>
-  <label class="field"><span class="field-label">Stops (pts)</span><input type="text" name="stops" value="{{range $i, $s := .F.Stops}}{{if $i}},{{end}}{{$s}}{{end}}" placeholder="from your winners' heat" style="width: 150px;"></label>
-  <label class="field"><span class="field-label">Targets (pts, 0 = none)</span><input type="text" name="targets" value="{{range $i, $s := .F.Targets}}{{if $i}},{{end}}{{$s}}{{end}}" placeholder="from your winners' best" style="width: 150px;"></label>
+  <label class="field"><span class="field-label">Stops (pts)</span><input type="text" name="stops" value="{{range $i, $s := .F.Stops}}{{if $i}},{{end}}{{$s}}{{end}}" placeholder="auto" title="Points, comma separated. Empty: steps up to the heat your winners took" style="width: 150px;"></label>
+  <label class="field"><span class="field-label">Targets (pts, 0 = none)</span><input type="text" name="targets" value="{{range $i, $s := .F.Targets}}{{if $i}},{{end}}{{$s}}{{end}}" placeholder="auto" title="Points, comma separated; 0 means no target. Empty: steps up to how far your winners ran" style="width: 150px;"></label>
   <button type="submit" class="btn btn--primary btn--sm" style="align-self: flex-end;">Run</button>
 </form>
 
@@ -43,7 +43,7 @@
 
 <div class="card lab-grid-card">
   <table class="lab-grid">
-    <thead><tr><th class="lab-corner">stop ↓ · target →</th>{{range .Targets}}<th class="num">{{if .}}{{printf "%g" .}} pts{{else}}none{{end}}</th>{{end}}</tr></thead>
+    <thead><tr><th class="lab-corner">stop ↓ · target →</th>{{range .Targets}}<th class="num">{{if .}}{{printf "%g" .}} pts{{else}}no target{{end}}</th>{{end}}</tr></thead>
     <tbody>
       {{range $i, $row := .Grid}}
       <tr><th class="num">{{printf "%g" (index $.Res.Stops $i)}} pts</th>

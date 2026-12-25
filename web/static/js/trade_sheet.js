@@ -8,7 +8,7 @@
 //     and disables prev/next buttons at list boundaries.
 //   - j / ↓ → next trade in the visible list
 //     k / ↑ → previous
-//     g / n / b → click corresponding tag radio (good / neutral / bad)
+//     g / n / b → tag the note good / neutral / bad
 //     Esc → close
 //     ⌘S / Ctrl-S inside the sheet → submit the journal form
 //   - e → open the note editor (Add note / Edit) and focus it
@@ -408,11 +408,32 @@
     return false;
   }
 
+  // chooseTag: on a saved note the tag is stored at once and the sheet redrawn.
+  // While the editor is open, or when there is no note yet (a tag lives on a
+  // note), it picks the chip in the editor and Save keeps it.
   function chooseTag(state, tag) {
-    var radio = state.content && state.content.querySelector('input[type=radio][name=tag][value="' + tag + '"]');
+    var form = state.content && state.content.querySelector("form.journal-form");
+    var radio = form && form.querySelector('input[type=radio][name=tag][value="' + tag + '"]');
     if (!radio) return;
+    var editor = form.querySelector("[data-je]");
+    var entry = editor ? Number(editor.dataset.entryId) : 0;
+    if (form.hidden && entry > 0) {
+      var sheet = state.currentId;
+      fetch("/entries/" + entry + "/tag", { method: "POST", body: new URLSearchParams({ tag: tag }) })
+        .then(function (r) {
+          if (!r.ok) return r.text().then(function (t) { throw new Error(t.trim() || "HTTP " + r.status); });
+          if (window.toast) toast("Tagged " + tag + ".", { kind: "success" });
+          if (state.currentId === sheet) navigateToTrade(state, sheet);
+        })
+        .catch(function (e) { if (window.toast) toast("Could not tag the note: " + e.message, { kind: "error" }); });
+      return;
+    }
     radio.checked = true;
     radio.dispatchEvent(new Event("change", { bubbles: true }));
+    if (form.hidden) {
+      openNote(state);
+      if (window.toast) toast("Write a line and save to keep the tag.", { kind: "info" });
+    }
   }
 
   // ---------- Navigation between trades ----------

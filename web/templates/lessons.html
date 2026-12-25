@@ -26,7 +26,7 @@
       </div>
       <form method="post" action="/journal/lessons/learned">
         {{if .Key}}<input type="hidden" name="key" value="{{.Key}}">{{else}}<input type="hidden" name="id" value="{{.LessonID}}">{{end}}
-        <button class="btn btn--secondary btn--sm" type="submit" title="{{if .Key}}Mark every open lesson about this mistake learned{{else}}Mark this lesson learned{{end}}">Learned</button>
+        <button class="btn btn--secondary btn--sm" type="submit" title="{{if .Key}}Mark every open lesson about this mistake learned{{else}}Mark this lesson learned{{end}}">Mark learned</button>
       </form>
     </li>
     {{end}}
@@ -46,7 +46,7 @@
       <td>{{if .Href}}<a href="{{.Href}}">{{.Scope}}</a>{{else}}<span class="muted">{{.Scope}}</span>{{end}}</td>
       <td>{{if .Mistake}}{{.Mistake}}{{else}}<span class="muted">—</span>{{end}}</td>
       <td>{{.Text}}</td>
-      <td>{{if .LearnedAt}}<span class="pill">learned</span>{{else}}<form method="post" action="/journal/lessons/learned"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn--ghost btn--sm" type="submit">Learned</button></form>{{end}}</td>
+      <td>{{if .LearnedAt}}<span class="pill success">✓ learned</span>{{else}}<form method="post" action="/journal/lessons/learned"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn--secondary btn--sm" type="submit">Mark learned</button></form>{{end}}</td>
     </tr>
     {{end}}
     </tbody>

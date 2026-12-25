@@ -601,6 +601,29 @@ func (s *Service) AssignTagIfUnset(ctx context.Context, userID, entryID int64, t
 	return n > 0, nil
 }
 
+// SetTag puts the trader's own tag on one of their entries, replacing the
+// one it has: the sheet's g / n / b keys. Nothing else on the note changes,
+// so labels an AI tool proposed stay unconfirmed, unlike with a page save.
+func (s *Service) SetTag(ctx context.Context, userID, entryID int64, tag string) error {
+	t, ok := ParseTag(&tag)
+	if !ok || t == nil {
+		return BadInput("tag must be one of: good, neutral, bad")
+	}
+	if _, err := s.ownEntry(ctx, userID, entryID); err != nil {
+		return err
+	}
+	if s.locked(entryID) {
+		return ErrReviewPending
+	}
+	if _, err := s.DB.ExecContext(ctx,
+		"UPDATE journal_entries SET tag = ?, tag_source = 'trader', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?",
+		*t, entryID, userID); err != nil {
+		return fmt.Errorf("set tag: %w", err)
+	}
+	s.changed(ctx, userID)
+	return nil
+}
+
 // todayIn is midnight today in tz.
 func todayIn(tz *time.Location) time.Time {
 	now := time.Now().In(tz)

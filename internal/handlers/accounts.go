@@ -804,9 +804,7 @@ func (h *Handlers) AccountsCreate(w http.ResponseWriter, r *http.Request) {
 		CommissionSource: "rate",
 	})
 	if err != nil {
-		// Most likely a unique-key collision on (import_source, account_ref).
-		// Surface it inline so the user sees the message.
-		http.Redirect(w, r, "/accounts?flash=createfail&err="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/accounts?flash=createfail&err="+url.QueryEscape(accountCreateProblem(ref, err)), http.StatusSeeOther)
 		return
 	}
 	// An opening balance from the day before today, so the row shows the
@@ -942,8 +940,7 @@ func (h *Handlers) AccountsClone(w http.ResponseWriter, r *http.Request) {
 		CommissionSource: "rate",
 	})
 	if err != nil {
-		// Most likely a unique-key collision on (import_source, account_ref).
-		respondClone(w, r, 0, "/accounts?flash=createfail&err="+url.QueryEscape(err.Error()))
+		respondClone(w, r, 0, "/accounts?flash=createfail&err="+url.QueryEscape(accountCreateProblem(ref, err)))
 		return
 	}
 
@@ -957,6 +954,14 @@ func (h *Handlers) AccountsClone(w http.ResponseWriter, r *http.Request) {
 
 	dest := fmt.Sprintf("/accounts?flash=cloned&id=%d#row-%d", created.ID, created.ID)
 	respondClone(w, r, created.ID, dest)
+}
+
+// accountCreateProblem words a failed insert: nearly always the ref is taken.
+func accountCreateProblem(ref string, err error) string {
+	if strings.Contains(err.Error(), "UNIQUE") {
+		return fmt.Sprintf("you already have an account with the ref %q for this source", ref)
+	}
+	return err.Error()
 }
 
 // respondClone unifies the HTMX vs plain-form response path for the

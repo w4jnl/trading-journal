@@ -73,12 +73,12 @@
         <th class="c-dir">Dir</th>
         <th class="tabular c-qty">Qty</th>
         <th class="tabular c-entry">Avg entry</th>
-        <th class="tabular">Last</th>
-        <th class="tabular">Unrealized</th>
-        <th class="tabular">Stop</th>
-        <th class="tabular">Target</th>
-        <th class="tabular">Risk</th>
-        <th class="tabular" title="Ticks from the last price to the stop; negative once price is through it">To stop</th>
+        <th class="tabular c-last">Last</th>
+        <th class="tabular c-net">Unrealized</th>
+        <th class="tabular c-stop">Stop</th>
+        <th class="tabular c-target">Target</th>
+        <th class="tabular c-risk">Risk</th>
+        <th class="tabular c-tostop" title="Ticks from the last price to the stop; negative once price is through it">To stop</th>
       </tr>
     </thead>
     <tbody>
@@ -92,17 +92,17 @@
         <td class="c-acct"><span class="num">{{.Accounts}}</span> accounts</td>
         <td class="c-sym"><span class="num">{{.Lead.Symbol}}</span> <span class="pill pill--live">open</span> <span class="pill set-badge" title="One decision copied across {{.Accounts}} accounts">set ×{{.Accounts}}</span></td>
         <td class="c-dir">{{if eq .Lead.Direction "long"}}<span class="pill dir-long"><span class="dir-glyph dir-glyph--long"></span>long</span>{{else}}<span class="pill dir-short"><span class="dir-glyph dir-glyph--short"></span>short</span>{{end}}</td>
-        <td class="num c-qty">{{.Qty}}</td>
-        <td class="num c-entry">{{if .EntryAvg}}{{printf "%.2f" (deref .EntryAvg)}}{{if gt .Spread 0.0}} <span class="subtle" title="Spread between the best and worst leg's entry">±{{printf "%g" .Spread}}</span>{{end}}{{else}}—{{end}}</td>
-        <td class="num" title="{{if .Lead.LastPrice}}via {{.Lead.PriceSource}}{{end}}">{{if .Lead.LastPrice}}{{printf "%.2f" (deref .Lead.LastPrice)}}{{else}}<span class="muted">—</span>{{end}}</td>
-        <td class="num" title="Summed over the legs">{{if .Unrealized}}<span class="{{pnlSign (deref .Unrealized)}}">{{if ge (deref .Unrealized) 0.0}}+{{end}}{{printf "%.2f" (deref .Unrealized)}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="num c-qty" data-label="Qty">{{.Qty}}</td>
+        <td class="num c-entry" data-label="Avg entry">{{if .EntryAvg}}{{printf "%.2f" (deref .EntryAvg)}}{{if gt .Spread 0.0}} <span class="subtle" title="Spread between the best and worst leg's entry">±{{printf "%g" .Spread}}</span>{{end}}{{else}}—{{end}}</td>
+        <td class="num c-last" data-label="Last" title="{{if .Lead.LastPrice}}via {{.Lead.PriceSource}}{{end}}">{{if .Lead.LastPrice}}{{printf "%.2f" (deref .Lead.LastPrice)}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="num c-net" data-label="Unrealized" title="Summed over the legs">{{if .Unrealized}}<span class="{{pnlSign (deref .Unrealized)}}">{{if ge (deref .Unrealized) 0.0}}+{{end}}{{printf "%.2f" (deref .Unrealized)}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
         {{if .HasPlan}}
-        <td class="num {{if .BeyondStop}}pnl-neg{{end}}">{{if .Stop}}{{printf "%g" (deref .Stop)}}{{else if .Varies}}<span class="muted" title="The legs' plans differ: open the chevron">varies</span>{{else}}<span class="muted">—</span>{{end}}{{if .Unplanned}} <span class="pill pill--plan-missing" title="{{.Unplanned}} of the legs have no plan">{{.Unplanned}} unplanned</span>{{end}}</td>
-        <td class="num">{{if .Target}}{{printf "%g" (deref .Target)}}{{else if .Varies}}<span class="muted">varies</span>{{else}}<span class="muted">—</span>{{end}}</td>
-        <td class="num" title="Summed over the planned legs">{{if .Risk}}{{printf "%.2f" (deref .Risk)}}{{else}}<span class="muted">—</span>{{end}}</td>
-        <td class="num">{{if .Lead.TicksToStop}}<span class="{{if .Lead.BeyondStop}}pnl-neg{{end}}" title="On the lead leg">{{printf "%g" (deref .Lead.TicksToStop)}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="num c-stop {{if .BeyondStop}}pnl-neg{{end}}" data-label="Stop">{{if .Stop}}{{printf "%g" (deref .Stop)}}{{else if .Varies}}<span class="muted" title="The legs' plans differ: open the chevron">varies</span>{{else}}<span class="muted">—</span>{{end}}{{if .Unplanned}} <span class="pill pill--plan-missing" title="{{.Unplanned}} of the legs have no plan">{{.Unplanned}} unplanned</span>{{end}}</td>
+        <td class="num c-target" data-label="Target">{{if .Target}}{{printf "%g" (deref .Target)}}{{else if .Varies}}<span class="muted">varies</span>{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="num c-risk" data-label="Risk" title="Summed over the planned legs">{{if .Risk}}{{printf "%.2f" (deref .Risk)}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="num c-tostop" data-label="To stop">{{if .Lead.TicksToStop}}<span class="{{if .Lead.BeyondStop}}pnl-neg{{end}}" title="On the lead leg">{{printf "%g" (deref .Lead.TicksToStop)}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
         {{else}}
-        <td colspan="4"><span class="pill pill--plan-missing">set plan</span></td>
+        <td colspan="4" class="c-plan"><span class="pill pill--plan-missing">set plan</span></td>
         {{end}}
       </tr>
       {{range .Members}}
@@ -141,16 +141,16 @@
         <td class="c-acct">{{.AccountName}}</td>
         <td class="c-sym"><span class="num">{{.Symbol}}</span> <span class="pill pill--live">open</span>{{if .InSet}} <span class="pill set-badge" title="One decision copied across {{add (len .Legs) 1}} accounts">set</span>{{end}}</td>
         <td class="c-dir">{{if eq .Direction "long"}}<span class="pill dir-long"><span class="dir-glyph dir-glyph--long"></span>long</span>{{else}}<span class="pill dir-short"><span class="dir-glyph dir-glyph--short"></span>short</span>{{end}}</td>
-        <td class="num c-qty">{{.Qty}}</td>
-        <td class="num c-entry">{{if .AvgEntry}}{{printf "%.2f" (deref .AvgEntry)}}{{else}}—{{end}}</td>
-        <td class="num" title="{{if .LastPrice}}via {{.PriceSource}}{{end}}">{{if .LastPrice}}{{printf "%.2f" (deref .LastPrice)}}{{else}}<span class="muted">—</span>{{end}}</td>
-        <td class="num">{{if .Unrealized}}<span class="{{pnlSign (deref .Unrealized)}}">{{if ge (deref .Unrealized) 0.0}}+{{end}}{{printf "%.2f" (deref .Unrealized)}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="num c-qty" data-label="Qty">{{.Qty}}</td>
+        <td class="num c-entry" data-label="Avg entry">{{if .AvgEntry}}{{printf "%.2f" (deref .AvgEntry)}}{{else}}—{{end}}</td>
+        <td class="num c-last" data-label="Last" title="{{if .LastPrice}}via {{.PriceSource}}{{end}}">{{if .LastPrice}}{{printf "%.2f" (deref .LastPrice)}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="num c-net" data-label="Unrealized">{{if .Unrealized}}<span class="{{pnlSign (deref .Unrealized)}}">{{if ge (deref .Unrealized) 0.0}}+{{end}}{{printf "%.2f" (deref .Unrealized)}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
         {{if .HasPlan}}
-        <td class="num {{if .BeyondStop}}pnl-neg{{end}}">{{if .Stop}}{{printf "%g" (deref .Stop)}}{{else}}<span class="muted">—</span>{{end}}{{if .PlanInherited}} <span class="pill pill--inherited" title="Inherited from the set's plan; open the leg and save to make it yours">from set</span>{{end}}</td>
-        <td class="num">{{if .Target}}{{printf "%g" (deref .Target)}}{{else}}<span class="muted">—</span>{{end}}</td>
-        <td class="num">{{if .Risk}}{{printf "%.2f" (deref .Risk)}}{{else}}<span class="muted">—</span>{{end}}</td>
-        <td class="num">{{if .TicksToStop}}<span class="{{if .BeyondStop}}pnl-neg{{end}}">{{printf "%g" (deref .TicksToStop)}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="num c-stop {{if .BeyondStop}}pnl-neg{{end}}" data-label="Stop">{{if .Stop}}{{printf "%g" (deref .Stop)}}{{else}}<span class="muted">—</span>{{end}}{{if .PlanInherited}} <span class="pill pill--inherited" title="Inherited from the set's plan; open the leg and save to make it yours">from set</span>{{end}}</td>
+        <td class="num c-target" data-label="Target">{{if .Target}}{{printf "%g" (deref .Target)}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="num c-risk" data-label="Risk">{{if .Risk}}{{printf "%.2f" (deref .Risk)}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="num c-tostop" data-label="To stop">{{if .TicksToStop}}<span class="{{if .BeyondStop}}pnl-neg{{end}}">{{printf "%g" (deref .TicksToStop)}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
         {{else}}
-        <td colspan="4">{{if .AvgEntry}}<span class="pill pill--plan-missing">set plan</span>{{else}}<span class="muted" title="The fills do not replay to an open position: reconcile the account">data gap</span>{{end}}</td>
+        <td colspan="4" class="c-plan">{{if .AvgEntry}}<span class="pill pill--plan-missing">set plan</span>{{else}}<span class="muted" title="The fills do not replay to an open position: reconcile the account">data gap</span>{{end}}</td>
         {{end}}
 {{end}}

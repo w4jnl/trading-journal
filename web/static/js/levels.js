@@ -97,9 +97,7 @@
   function saveFilter() {
     var body = new URLSearchParams({ tier: String(filter.tier) });
     Object.keys(filter.sources).forEach(function (s) { if (filter.sources[s]) body.append("src", s); });
-    var meta = document.querySelector('meta[name="csrf-token"]');
-    var headers = meta && meta.getAttribute("content") ? { "X-CSRF-Token": meta.getAttribute("content") } : {};
-    fetch("/levels/view", { method: "POST", body: body, headers: headers, credentials: "same-origin" }).catch(function () { /* best effort */ });
+    fetch("/levels/view", { method: "POST", body: body, credentials: "same-origin" }).catch(function () { /* best effort */ });
   }
   var controls = document.getElementById("lv-controls");
   if (controls) {

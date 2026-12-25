@@ -117,7 +117,7 @@ func TestLabPage(t *testing.T) {
 		t.Error("a best rule was named on too small a sample")
 	}
 	// Explicit axes and a direction that matches nothing.
-	if p := get("/analytics/lab?from=2026-09-01&to=2026-10-10&root=ES&stops=1,3&targets=2,0"); !strings.Contains(p, ">1 pts</th>") || !strings.Contains(p, ">none</th>") {
+	if p := get("/analytics/lab?from=2026-09-01&to=2026-10-10&root=ES&stops=1,3&targets=2,0"); !strings.Contains(p, ">1 pts</th>") || !strings.Contains(p, ">no target</th>") {
 		t.Error("explicit axes not used")
 	}
 	if p := get("/analytics/lab?from=2026-09-01&to=2026-10-10&direction=short"); !strings.Contains(p, "No decisions with cached bars") {

@@ -196,7 +196,7 @@
     <form method="post" action="/settings/ai/delete" style="display: inline;"
           data-confirm="Remove your AI provider and key?{{if .ServerModel}} Reviews go back to the server's model.{{end}}">
       <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-      <button type="submit" class="btn btn--ghost btn--sm">Remove</button>
+      <button type="submit" class="btn btn--secondary btn--sm">Remove</button>
     </form>
   </div>
   {{else if .ServerModel}}
@@ -316,11 +316,14 @@
   </form>
   {{end}}
 
-  <div class="field-label" style="margin-top: 14px;">Review language</div>
+</div>
+{{end}}
+
+<div class="card mb-16" id="language">
+  <div class="card-title">Review language</div>
   <p class="muted" style="font-size: 12px;">
-    The in-app AI writes its journal reviews and gamma reads in this language, including
-    the lines the app adds around a review (its heading, the model line, what it filled in).
-    This does not change the app interface or the external (Claude/ChatGPT) analyzers.
+    AI reviews are written in this language: the in-app ones, with the lines the app adds around
+    them, and those of an assistant connected over MCP, which reads the setting. The app itself stays English.
   </p>
   <form method="post" action="/settings/language" class="row-sm" style="margin: 10px 0; gap: 8px; flex-wrap: wrap;">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -331,9 +334,7 @@
     </select>
     <button type="submit" class="btn btn--primary btn--sm">Save</button>
   </form>
-
 </div>
-{{end}}
 
 {{with .AIProfile}}
 <div class="card mb-16" id="profile">
@@ -457,7 +458,7 @@
     {{if .MWFillAddress}}
     <code class="num" style="font-size: 13px; user-select: all;">{{.MWFillAddress}}</code>
     <button type="submit" name="action" value="generate" class="btn btn--secondary btn--sm" data-confirm="Generate a new address? Mails to the old one will no longer name you.">Regenerate</button>
-    <button type="submit" name="action" value="clear" class="btn btn--ghost btn--sm" data-confirm="Remove your fill address?">Remove</button>
+    <button type="submit" name="action" value="clear" class="btn btn--secondary btn--sm" data-confirm="Remove your fill address?">Remove</button>
     {{else}}
     <span class="muted" style="font-size: 13px;">No address yet.</span>
     <button type="submit" name="action" value="generate" class="btn btn--sm">Generate my address</button>
@@ -495,7 +496,7 @@
     <form method="post" action="/settings/topstepx/delete" style="display: inline;"
           data-confirm="Remove TopstepX credentials? Automatic sync stops; already-imported trades stay.">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <button type="submit" class="btn btn--ghost btn--sm">Remove</button>
+      <button type="submit" class="btn btn--secondary btn--sm">Remove</button>
     </form>
   </div>
   {{if .TopstepxSyncs}}
@@ -574,12 +575,12 @@
           </form>
           <form method="post" action="/settings/ibkr/gateways/{{.Gateway.ID}}/toggle" style="display:inline;">
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-            <button type="submit" class="btn btn--ghost btn--sm">{{if eq .Gateway.Enabled 1}}Disable{{else}}Enable{{end}}</button>
+            <button type="submit" class="btn btn--secondary btn--sm">{{if eq .Gateway.Enabled 1}}Disable{{else}}Enable{{end}}</button>
           </form>
           <form method="post" action="/settings/ibkr/gateways/{{.Gateway.ID}}/delete" style="display:inline;"
                 data-confirm="Remove gateway {{.Gateway.Name}}? Synced trades stay; polling stops.">
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-            <button type="submit" class="btn btn--ghost btn--sm">Remove</button>
+            <button type="submit" class="btn btn--secondary btn--sm">Remove</button>
           </form>
         </td>
       </tr>
@@ -655,7 +656,7 @@
             <form method="post" action="/settings/oauth/{{.ID}}/revoke" style="display: inline;"
                   data-confirm="Disconnect this app? It will stop working immediately and must sign in again.">
               <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <button type="submit" class="btn btn--ghost btn--sm">Revoke</button>
+              <button type="submit" class="btn btn--secondary btn--sm">Revoke</button>
             </form>
             {{end}}
           </td>
@@ -713,7 +714,7 @@
             {{else}}
             <form method="post" action="/settings/api-keys/{{.ID}}/revoke" style="display: inline;" data-confirm="Unpair this phone? It will have to pair again.">
               <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <button type="submit" class="btn btn--ghost btn--sm">Unpair</button>
+              <button type="submit" class="btn btn--secondary btn--sm">Unpair</button>
             </form>
             {{end}}
           </td>
@@ -771,7 +772,7 @@
             <form method="post" action="/settings/api-keys/{{.ID}}/revoke" style="display: inline;"
                   data-confirm="Revoke this key? Clients using it will stop working immediately.">
               <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <button type="submit" class="btn btn--ghost btn--sm">Revoke</button>
+              <button type="submit" class="btn btn--secondary btn--sm">Revoke</button>
             </form>
             {{end}}
           </td>

@@ -804,8 +804,8 @@ func run() error {
 	// base.html / nav / theme machinery is reused. The login page itself
 	// also needs CSRF + CurrentUser=nil treatment; renderPage handles both.
 	if la, ok := authn.(*auth.LocalAuth); ok {
-		la.LoginTemplate = func(w http.ResponseWriter, data map[string]any) {
-			h.RenderLogin(w, data)
+		la.LoginTemplate = func(w http.ResponseWriter, r *http.Request, data map[string]any) {
+			h.RenderLogin(w, r, data)
 		}
 	}
 
@@ -978,6 +978,7 @@ func run() error {
 	mux.HandleFunc("POST /ai/note/day/{date}", h.AIAnalyzeDayNote)
 	mux.HandleFunc("POST /ai/note/week/{week}", h.AIAnalyzeWeekNote)
 	mux.HandleFunc("GET /ai/review/{id}", h.AIReviewStatus)
+	mux.HandleFunc("POST /entries/{id}/tag", h.EntryTagSave)
 	mux.HandleFunc("POST /journal/suggestions/{id}", h.JournalSuggestion)
 	mux.HandleFunc("GET /calendar", h.CalendarPage)
 	mux.HandleFunc("GET /dashboard", h.DashboardPage)
@@ -1088,7 +1089,7 @@ func run() error {
 		root.Handle("/mcp", endStreamsAt(ctx, noWriteDeadline(mcpMW(maxBody(handlers.MCPMaxBody, debugHTTP(h.MCPHandler()))))))
 		slog.Info("MCP server enabled", "path", "/mcp")
 	}
-	root.Handle("/", csrf.Middleware(auth.RequireUser(authn, actAs, mux)))
+	root.Handle("/", csrf.Middleware(auth.RequireUser(authn, actAs, h.ErrorPages(mux))))
 
 	// Allow the SSO logout redirect (proxy mode) through form-action, so the
 	// sign-out form's 303 to the identity provider isn't blocked by CSP.
