@@ -181,6 +181,24 @@ func noWriteDeadline(next http.Handler) http.Handler {
 	})
 }
 
+// endStreamsAt ends a long-lived GET stream (the phone's events, an MCP
+// listener) when the server shuts down. http.Server.Shutdown waits for open
+// responses, and these never finish by themselves: without this one phone
+// uses up the whole shutdown window. Requests that do work (an MCP call) are
+// left to finish.
+func endStreamsAt(shutdown context.Context, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			next.ServeHTTP(w, r)
+			return
+		}
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		defer context.AfterFunc(shutdown, cancel)()
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
 // contentSecurityPolicy is deliberately permissive on inline script/style
 // ('unsafe-inline') because base.html carries several inline <script>/<style>
 // blocks and an inline chart-data blob; the primary XSS control is server-side
@@ -790,12 +808,14 @@ func run() error {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		// A locked or corrupt database must not read as healthy; one
-		// trivial statement with a short deadline is the probe.
+		// A corrupt or unreadable database must not read as healthy; one
+		// trivial statement with a short deadline is the probe. On the
+		// reader pool: the single writer connection is busy for the length
+		// of an import or a backup, which is not ill health.
 		pingCtx, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()
 		var one int
-		if err := conn.QueryRowContext(pingCtx, "SELECT 1").Scan(&one); err != nil {
+		if err := rconn.QueryRowContext(pingCtx, "SELECT 1").Scan(&one); err != nil {
 			slog.Warn("healthz: database probe failed", "err", err)
 			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
 			return
@@ -1039,7 +1059,7 @@ func run() error {
 	// (throttled per address). A more specific pattern than "/api/".
 	root.Handle("POST /api/v1/pair", debugHTTP(http.HandlerFunc(h.APIPair)))
 	// The event stream outlives the write timeout, like /mcp.
-	root.Handle("GET /api/v1/events", noWriteDeadline(apiKeyAuth.Middleware(http.HandlerFunc(h.APIEvents))))
+	root.Handle("GET /api/v1/events", endStreamsAt(ctx, noWriteDeadline(apiKeyAuth.Middleware(http.HandlerFunc(h.APIEvents)))))
 	// MCP server for AI clients - same per-user key auth as /api, no CSRF/session.
 	if cfg.MCP.Enabled == nil || *cfg.MCP.Enabled {
 		// /mcp accepts tj_ API keys; with mcp.oauth on, MCPAuth also accepts
@@ -1062,7 +1082,7 @@ func run() error {
 			root.Handle("/oauth/token", debugHTTP(oauthSrv.TokenHandler()))
 			slog.Info("MCP OAuth enabled", "issuer", oauthSrv.Issuer(), "resource", oauthSrv.Resource(), "consent", oauthSrv.Cfg.Consent)
 		}
-		root.Handle("/mcp", noWriteDeadline(mcpMW(debugHTTP(h.MCPHandler()))))
+		root.Handle("/mcp", endStreamsAt(ctx, noWriteDeadline(mcpMW(debugHTTP(h.MCPHandler())))))
 		slog.Info("MCP server enabled", "path", "/mcp")
 	}
 	root.Handle("/", csrf.Middleware(auth.RequireUser(authn, actAs, mux)))
@@ -1210,14 +1230,19 @@ func run() error {
 
 	<-ctx.Done()
 	slog.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
+	// Requests first, then the background work, each with its own window: a
+	// slow download must not eat the time an AI review needs to record how
+	// it ended. Together they stay under Docker's ten-second stop grace.
+	httpCtx, cancelHTTP := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancelHTTP()
+	if err := srv.Shutdown(httpCtx); err != nil {
 		slog.Warn("http shutdown", "err", err)
 	}
 	<-watcherDone
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	// AI day analyses were cancelled with ctx; give the in-flight entry the
-	// rest of the window to record its terminal state.
+	// window to record its terminal state.
 	if aiJobs != nil {
 		if err := aiJobs.Wait(shutdownCtx); err != nil {
 			slog.Warn("ai jobs did not finish before shutdown", "err", err)

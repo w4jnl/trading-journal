@@ -48,6 +48,7 @@ func (s *Service) SaveDay(ctx context.Context, userID int64, day time.Time, f Fi
 		}
 		entryID = existing.ID
 	}
+	defer s.changed(ctx, userID) // the entry is written; a label that fails after it is still news
 	if err := s.applyFieldLabels(ctx, entryID, f); err != nil {
 		return "", err
 	}
@@ -55,7 +56,6 @@ func (s *Service) SaveDay(ctx context.Context, userID int64, day time.Time, f Fi
 	if err := s.Q.MarkEntrySourcesTrader(ctx, entryID); err != nil {
 		return "", fmt.Errorf("mark sources: %w", err)
 	}
-	s.changed(ctx, userID)
 	return OutcomeSaved, nil
 }
 
@@ -105,6 +105,7 @@ func (s *Service) SaveWeek(ctx context.Context, userID int64, monday time.Time, 
 		}
 		entryID = existing.ID
 	}
+	defer s.changed(ctx, userID) // the entry is written; a label that fails after it is still news
 	if err := s.applyFieldLabels(ctx, entryID, f); err != nil {
 		return "", err
 	}
@@ -112,7 +113,6 @@ func (s *Service) SaveWeek(ctx context.Context, userID int64, monday time.Time, 
 	if err := s.Q.MarkEntrySourcesTrader(ctx, entryID); err != nil {
 		return "", fmt.Errorf("mark sources: %w", err)
 	}
-	s.changed(ctx, userID)
 	return OutcomeSaved, nil
 }
 
@@ -172,6 +172,7 @@ func (s *Service) SaveTrade(ctx context.Context, userID, tradeID int64, f Fields
 		}
 		entryID = existing.ID
 	}
+	defer s.changed(ctx, userID) // the entry is written; a label that fails after it is still news
 	if err := s.applyFieldLabels(ctx, entryID, f); err != nil {
 		return "", err
 	}
@@ -182,7 +183,6 @@ func (s *Service) SaveTrade(ctx context.Context, userID, tradeID int64, f Fields
 	if err := s.Q.MarkEntrySourcesTrader(ctx, entryID); err != nil {
 		return "", fmt.Errorf("mark sources: %w", err)
 	}
-	s.changed(ctx, userID)
 	return OutcomeSaved, nil
 }
 
@@ -200,6 +200,7 @@ func (s *Service) SaveGroup(ctx context.Context, userID, entryID int64, f Fields
 	}); err != nil {
 		return "", fmt.Errorf("update group entry: %w", err)
 	}
+	defer s.changed(ctx, userID) // the entry is written; a label that fails after it is still news
 	if err := s.applyFieldLabels(ctx, entryID, f); err != nil {
 		return "", err
 	}
@@ -210,7 +211,6 @@ func (s *Service) SaveGroup(ctx context.Context, userID, entryID int64, f Fields
 	if err := s.Q.MarkEntrySourcesTrader(ctx, entryID); err != nil {
 		return "", fmt.Errorf("mark sources: %w", err)
 	}
-	s.changed(ctx, userID)
 	return OutcomeSaved, nil
 }
 

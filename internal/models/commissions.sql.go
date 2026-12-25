@@ -52,38 +52,32 @@ func (q *Queries) InsertSizeClass(ctx context.Context, arg InsertSizeClassParams
 }
 
 const listAccountSymbolKeysForCell = `-- name: ListAccountSymbolKeysForCell :many
-SELECT DISTINCT e.account_id, e.symbol
+SELECT DISTINCT a.user_id, e.account_id, e.symbol
 FROM executions e
 JOIN accounts a ON e.account_id = a.id
 JOIN instruments i ON e.symbol_root = i.symbol_root
 WHERE a.firm = ?
   AND i.asset_class = ?
   AND i.size_class = ?
-  AND a.user_id = ?
   AND a.commission_source = 'rate'
-ORDER BY e.account_id, e.symbol
+ORDER BY a.user_id, e.account_id, e.symbol
 `
 
 type ListAccountSymbolKeysForCellParams struct {
 	Firm       *string `json:"firm"`
 	AssetClass *string `json:"asset_class"`
 	SizeClass  *string `json:"size_class"`
-	UserID     int64   `json:"user_id"`
 }
 
 type ListAccountSymbolKeysForCellRow struct {
+	UserID    int64  `json:"user_id"`
 	AccountID int64  `json:"account_id"`
 	Symbol    string `json:"symbol"`
 }
 
-// Same inline-account + user_id scoping as ListAccountSymbolKeysForRoot.
+// Same inline-account rule and all-users scope as ListAccountSymbolKeysForRoot.
 func (q *Queries) ListAccountSymbolKeysForCell(ctx context.Context, arg ListAccountSymbolKeysForCellParams) ([]ListAccountSymbolKeysForCellRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAccountSymbolKeysForCell,
-		arg.Firm,
-		arg.AssetClass,
-		arg.SizeClass,
-		arg.UserID,
-	)
+	rows, err := q.db.QueryContext(ctx, listAccountSymbolKeysForCell, arg.Firm, arg.AssetClass, arg.SizeClass)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +85,7 @@ func (q *Queries) ListAccountSymbolKeysForCell(ctx context.Context, arg ListAcco
 	var items []ListAccountSymbolKeysForCellRow
 	for rows.Next() {
 		var i ListAccountSymbolKeysForCellRow
-		if err := rows.Scan(&i.AccountID, &i.Symbol); err != nil {
+		if err := rows.Scan(&i.UserID, &i.AccountID, &i.Symbol); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -106,31 +100,27 @@ func (q *Queries) ListAccountSymbolKeysForCell(ctx context.Context, arg ListAcco
 }
 
 const listAccountSymbolKeysForRoot = `-- name: ListAccountSymbolKeysForRoot :many
-SELECT DISTINCT e.account_id, e.symbol
+SELECT DISTINCT a.user_id, e.account_id, e.symbol
 FROM executions e
 JOIN accounts a ON e.account_id = a.id
 WHERE e.symbol_root = ?
-  AND a.user_id = ?
   AND a.commission_source = 'rate'
-ORDER BY e.account_id, e.symbol
+ORDER BY a.user_id, e.account_id, e.symbol
 `
 
-type ListAccountSymbolKeysForRootParams struct {
-	SymbolRoot string `json:"symbol_root"`
-	UserID     int64  `json:"user_id"`
-}
-
 type ListAccountSymbolKeysForRootRow struct {
+	UserID    int64  `json:"user_id"`
 	AccountID int64  `json:"account_id"`
 	Symbol    string `json:"symbol"`
 }
 
 // Inline-commission accounts (TopstepX trades CSV) are excluded: their trades
 // are the source of truth, so a FIFO rebuild would clobber the CSV-provided
-// commissions. Scoped by user_id so an admin instrument-setup recompute
-// doesn't touch other users' accounts.
-func (q *Queries) ListAccountSymbolKeysForRoot(ctx context.Context, arg ListAccountSymbolKeysForRootParams) ([]ListAccountSymbolKeysForRootRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAccountSymbolKeysForRoot, arg.SymbolRoot, arg.UserID)
+// commissions. Every user's accounts: tick specs are global reference data,
+// so filling in a stub must recompute everyone's trades on it. The owner
+// comes along because the rebuild runs per user.
+func (q *Queries) ListAccountSymbolKeysForRoot(ctx context.Context, symbolRoot string) ([]ListAccountSymbolKeysForRootRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAccountSymbolKeysForRoot, symbolRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +128,7 @@ func (q *Queries) ListAccountSymbolKeysForRoot(ctx context.Context, arg ListAcco
 	var items []ListAccountSymbolKeysForRootRow
 	for rows.Next() {
 		var i ListAccountSymbolKeysForRootRow
-		if err := rows.Scan(&i.AccountID, &i.Symbol); err != nil {
+		if err := rows.Scan(&i.UserID, &i.AccountID, &i.Symbol); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

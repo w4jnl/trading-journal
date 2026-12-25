@@ -300,10 +300,8 @@ func (h *Handlers) AccountsAddBalance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	balStr := strings.TrimSpace(r.FormValue("balance"))
-	balStr = strings.ReplaceAll(balStr, ",", "")
-	balance, err := strconv.ParseFloat(balStr, 64)
-	if err != nil {
+	balance, typed, err := parseBalanceInput(r.FormValue("balance"))
+	if err != nil || !typed {
 		http.Redirect(w, r, "/accounts?err="+url.QueryEscape("balance must be a number"), http.StatusSeeOther)
 		return
 	}
@@ -333,6 +331,7 @@ func (h *Handlers) AccountsAddBalance(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, fmt.Errorf("upsert anchor: %w", err))
 		return
 	}
+	h.LiveData.Bump(userID(ctx))
 
 	// HTMX clients get an in-place re-render of the cell + a toast. Plain
 	// form submits (no JS, cURL) keep the 303 → flash redirect so the
@@ -369,6 +368,7 @@ func (h *Handlers) BalanceDelete(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, fmt.Errorf("delete anchor: %w", err))
 		return
 	}
+	h.LiveData.Bump(userID(ctx))
 
 	if r.Header.Get("HX-Request") == "true" && accountID != 0 {
 		h.renderBalanceCell(w, r, accountID, "Anchor deleted.")

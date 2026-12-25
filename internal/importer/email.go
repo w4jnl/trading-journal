@@ -275,11 +275,12 @@ func (s *ImportService) createAccountFromEmail(ctx context.Context, q *models.Qu
 // same row. Shared by the mail path and the "Create as mine" button on the
 // admin card, so both make the identical account.
 func EmailAccountParams(userID int64, ref, source string) models.CreateAccountParams {
-	defaultType := "prop_eval"
+	firm := GuessFirm(FormatMotiveWave, ref, source)
+	defaultType := guessAccountType(firm)
 	return models.CreateAccountParams{
 		UserID:           userID,
 		Name:             ref,
-		Firm:             strPtrOrNil(GuessFirm(FormatMotiveWave, ref, source)),
+		Firm:             strPtrOrNil(firm),
 		ImportSource:     string(FormatMotiveWave),
 		AccountRef:       ref,
 		Type:             &defaultType,

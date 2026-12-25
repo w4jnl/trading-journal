@@ -588,6 +588,41 @@ func (q *Queries) ListOpenPositions(ctx context.Context, userID int64) ([]ListOp
 	return items, nil
 }
 
+const listProvisionalExecsForAccount = `-- name: ListProvisionalExecsForAccount :many
+SELECT symbol, exec_time FROM executions
+WHERE account_id = ? AND import_method = 'mw_email' AND deleted_at IS NULL
+`
+
+type ListProvisionalExecsForAccountRow struct {
+	Symbol   string    `json:"symbol"`
+	ExecTime time.Time `json:"exec_time"`
+}
+
+// The live fill-mail rows of an account. A CSV without order ids cannot
+// supersede them, so the import checks for an overlap before it writes.
+func (q *Queries) ListProvisionalExecsForAccount(ctx context.Context, accountID int64) ([]ListProvisionalExecsForAccountRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProvisionalExecsForAccount, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProvisionalExecsForAccountRow
+	for rows.Next() {
+		var i ListProvisionalExecsForAccountRow
+		if err := rows.Scan(&i.Symbol, &i.ExecTime); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnorderedExecsForAccountSymbol = `-- name: ListUnorderedExecsForAccountSymbol :many
 SELECT id, side, qty, price, exec_time FROM executions
 WHERE account_id = ? AND symbol = ? AND order_id IS NULL

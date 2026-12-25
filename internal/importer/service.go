@@ -398,6 +398,11 @@ func (s *ImportService) ingest(ctx context.Context, fills []Fill, format Format,
 			}
 			cutovers[acct.ID] = acct.LiveSyncSince
 			accountID = acct.ID
+			if !apiSource {
+				if err := refuseUnorderedOverlap(ctx, q, acct, fills); err != nil {
+					return err
+				}
+			}
 		}
 
 		// Live-synced accounts (IBKR gateway polling): CSV rows at/after the
@@ -495,7 +500,48 @@ func (s *ImportService) ingest(ctx context.Context, fills []Fill, format Format,
 		accountIDs = append(accountIDs, k.AccountID)
 	}
 	s.enqueuePrefetch(ctx, accountIDs...)
-	s.bumpVersion(s.effectiveUserID(ctx))
+	// Only a real change is news. The broker polls re-send their overlap
+	// window every time; bumping on those no-ops would push every phone,
+	// which refetches and so asks for the next poll.
+	if out.ExecsInserted > 0 || out.Superseded > 0 || out.AccountsCreated > 0 || out.InstrumentsStubbed > 0 {
+		s.bumpVersion(s.effectiveUserID(ctx))
+	}
+	return nil
+}
+
+// refuseUnorderedOverlap stops a CSV without order ids from landing on top of
+// fills that already came in by e-mail. The order id is the only join between
+// the two (a mail carries the order's running total, the CSV its single
+// fills), so without it both would stay and every quantity would double.
+func refuseUnorderedOverlap(ctx context.Context, q *models.Queries, acct models.Account, fills []Fill) error {
+	type span struct{ from, to time.Time }
+	spans := map[string]span{}
+	for _, f := range fills {
+		if f.AccountRef != acct.AccountRef || f.OrderID != "" {
+			continue
+		}
+		sp, ok := spans[f.Symbol]
+		if !ok || f.ExecTime.Before(sp.from) {
+			sp.from = f.ExecTime
+		}
+		if !ok || f.ExecTime.After(sp.to) {
+			sp.to = f.ExecTime
+		}
+		spans[f.Symbol] = sp
+	}
+	if len(spans) == 0 {
+		return nil
+	}
+	mails, err := q.ListProvisionalExecsForAccount(ctx, acct.ID)
+	if err != nil {
+		return fmt.Errorf("list e-mail fills %s: %w", acct.AccountRef, err)
+	}
+	for _, m := range mails {
+		sp, ok := spans[m.Symbol]
+		if ok && !m.ExecTime.Before(sp.from.Add(-manualRowMatchWindow)) && !m.ExecTime.After(sp.to.Add(manualRowMatchWindow)) {
+			return fmt.Errorf("account %q already holds %s fills from e-mail for this period, and the file has no Order ID column to match them by; export the Executions view with Order ID and import that", acct.Name, m.Symbol)
+		}
+	}
 	return nil
 }
 
@@ -706,7 +752,9 @@ func (s *ImportService) ingestTrades(ctx context.Context, records []TradeRecord,
 		return fmt.Errorf("commit: %w", err)
 	}
 	s.enqueuePrefetch(ctx, accountID)
-	s.bumpVersion(s.effectiveUserID(ctx))
+	if out.TradesCreated > 0 || out.AccountsCreated > 0 || out.InstrumentsStubbed > 0 {
+		s.bumpVersion(s.effectiveUserID(ctx))
+	}
 	return nil
 }
 
@@ -1008,15 +1056,10 @@ func (s *ImportService) findOrCreateAccount(ctx context.Context, q *models.Queri
 	}
 
 	firm := GuessFirm(format, ref, source)
-	// Default new accounts to Prop · Eval - most common starting state for a
-	// fresh prop-firm account. User can promote to funded/live or change
-	// entirely via /accounts. needs_setup clears when firm + type are both
-	// set (firm guess can still fail for unrecognized brokers).
-	defaultType := "prop_eval"
-	needsSetup := int64(0)
-	if firm == "" {
-		needsSetup = 1
-	}
+	// The type is a guess whatever the firm (an export does not say eval,
+	// funded or live), and it decides where the account's equity is counted:
+	// every account made here waits for the trader's Confirm on /accounts.
+	defaultType := guessAccountType(firm)
 	created, err := q.CreateAccount(ctx, models.CreateAccountParams{
 		UserID:           s.effectiveUserID(ctx),
 		Name:             ref,
@@ -1025,13 +1068,24 @@ func (s *ImportService) findOrCreateAccount(ctx context.Context, q *models.Queri
 		AccountRef:       ref,
 		Type:             &defaultType,
 		Currency:         "USD",
-		NeedsSetup:       needsSetup,
+		NeedsSetup:       1,
 		CommissionSource: "rate",
 	})
 	if err != nil {
 		return models.Account{}, false, fmt.Errorf("create: %w", err)
 	}
 	return created, true, nil
+}
+
+// guessAccountType is the starting type of an account an import or a fill
+// mail creates: a broker account is the trader's own money, a prop firm's
+// most often a fresh evaluation.
+func guessAccountType(firm string) string {
+	switch firm {
+	case "ibkr", "amp":
+		return "live"
+	}
+	return "prop_eval"
 }
 
 // OpeningBalancePref is the user_view_prefs page that holds the trader's
@@ -1286,7 +1340,11 @@ func (s *ImportService) logger() *slog.Logger {
 // Inline-commission accounts (TopstepX trades CSV) skip the FIFO rebuild so
 // the per-trade Fees+Commissions from the CSV are preserved; daily_stats is
 // still refreshed because firm or other tags may have changed.
-func (s *ImportService) RebuildTradesForAccount(ctx context.Context, accountID int64) error {
+//
+// userID is the account's owner, passed explicitly: a web request carries no
+// importer scope, and falling back to the watch-folder owner would fail for
+// every other user.
+func (s *ImportService) RebuildTradesForAccount(ctx context.Context, userID, accountID int64) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -1296,7 +1354,7 @@ func (s *ImportService) RebuildTradesForAccount(ctx context.Context, accountID i
 
 	acct, err := q.GetAccountByID(ctx, models.GetAccountByIDParams{
 		ID:     accountID,
-		UserID: s.effectiveUserID(ctx),
+		UserID: userID,
 	})
 	if err != nil {
 		return fmt.Errorf("load account: %w", err)
@@ -1323,15 +1381,16 @@ func (s *ImportService) RebuildTradesForAccount(ctx context.Context, accountID i
 	for _, sym := range symbols {
 		keys = append(keys, positions.Key{AccountID: accountID, Symbol: sym})
 	}
-	if err := s.runRebuild(ctx, q, keys); err != nil {
+	if err := s.runRebuild(ctx, q, userID, keys); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
 // RebuildTradesForSymbol re-runs the builder for every (account_id, symbol)
-// pair that involves this symbol_root. Called from the /commissions UI when
-// the user (re)categorizes an instrument's asset_class/size_class.
+// pair that involves this symbol_root, whoever owns the account: instruments
+// are shared reference data. Called from the /commissions UI when an admin
+// fills in a stub's ticks or (re)categorizes an instrument.
 func (s *ImportService) RebuildTradesForSymbol(ctx context.Context, symbolRoot string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -1340,22 +1399,21 @@ func (s *ImportService) RebuildTradesForSymbol(ctx context.Context, symbolRoot s
 	defer tx.Rollback()
 	q := s.Queries.WithTx(tx)
 
-	rows, err := q.ListAccountSymbolKeysForRoot(ctx, models.ListAccountSymbolKeysForRootParams{
-		SymbolRoot: symbolRoot,
-		UserID:     s.effectiveUserID(ctx),
-	})
+	rows, err := q.ListAccountSymbolKeysForRoot(ctx, symbolRoot)
 	if err != nil {
 		return fmt.Errorf("list keys for root %s: %w", symbolRoot, err)
 	}
 	if len(rows) == 0 {
 		return nil
 	}
-	keys := make([]positions.Key, 0, len(rows))
+	byUser := map[int64][]positions.Key{}
 	for _, r := range rows {
-		keys = append(keys, positions.Key{AccountID: r.AccountID, Symbol: r.Symbol})
+		byUser[r.UserID] = append(byUser[r.UserID], positions.Key{AccountID: r.AccountID, Symbol: r.Symbol})
 	}
-	if err := s.runRebuild(ctx, q, keys); err != nil {
-		return err
+	for uid, keys := range byUser {
+		if err := s.runRebuild(ctx, q, uid, keys); err != nil {
+			return fmt.Errorf("user %d: %w", uid, err)
+		}
 	}
 	return tx.Commit()
 }
@@ -1363,7 +1421,8 @@ func (s *ImportService) RebuildTradesForSymbol(ctx context.Context, symbolRoot s
 // RebuildTradesForCommissionCell re-runs the builder for every (account,
 // symbol) pair where the account.firm matches and the instrument falls in the
 // given (asset_class, size_class). Called from /commissions when a rate is
-// added, edited, or deleted so the affected trades pick up the new rate.
+// added, edited, or deleted so the affected trades pick up the new rate. The
+// rates are shared, so this covers every user's accounts too.
 func (s *ImportService) RebuildTradesForCommissionCell(ctx context.Context, firm, assetClass, sizeClass string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -1376,7 +1435,6 @@ func (s *ImportService) RebuildTradesForCommissionCell(ctx context.Context, firm
 		Firm:       &firm,
 		AssetClass: &assetClass,
 		SizeClass:  &sizeClass,
-		UserID:     s.effectiveUserID(ctx),
 	})
 	if err != nil {
 		return fmt.Errorf("list keys for cell (%s,%s,%s): %w", firm, assetClass, sizeClass, err)
@@ -1384,12 +1442,14 @@ func (s *ImportService) RebuildTradesForCommissionCell(ctx context.Context, firm
 	if len(rows) == 0 {
 		return nil
 	}
-	keys := make([]positions.Key, 0, len(rows))
+	byUser := map[int64][]positions.Key{}
 	for _, r := range rows {
-		keys = append(keys, positions.Key{AccountID: r.AccountID, Symbol: r.Symbol})
+		byUser[r.UserID] = append(byUser[r.UserID], positions.Key{AccountID: r.AccountID, Symbol: r.Symbol})
 	}
-	if err := s.runRebuild(ctx, q, keys); err != nil {
-		return err
+	for uid, keys := range byUser {
+		if err := s.runRebuild(ctx, q, uid, keys); err != nil {
+			return fmt.Errorf("user %d: %w", uid, err)
+		}
 	}
 	return tx.Commit()
 }
@@ -1418,13 +1478,13 @@ func (s *ImportService) RebuildTradesForAccountSymbol(ctx context.Context, userI
 }
 
 // runRebuild is the shared "build a positions.Builder with the service
-// timezone, replay these keys" body used by all three Rebuild* helpers.
-func (s *ImportService) runRebuild(ctx context.Context, q *models.Queries, keys []positions.Key) error {
+// timezone, replay these keys" body; every key must belong to userID.
+func (s *ImportService) runRebuild(ctx context.Context, q *models.Queries, userID int64, keys []positions.Key) error {
 	tz := s.Timezone
 	if tz == nil {
 		tz = time.UTC
 	}
-	builder := &positions.Builder{Queries: q, Timezone: tz, UserID: s.effectiveUserID(ctx)}
+	builder := &positions.Builder{Queries: q, Timezone: tz, UserID: userID}
 	if _, err := builder.Rebuild(ctx, keys); err != nil {
 		return fmt.Errorf("rebuild: %w", err)
 	}

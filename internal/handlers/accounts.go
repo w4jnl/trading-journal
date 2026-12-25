@@ -213,6 +213,7 @@ func (h *Handlers) AccountsClaimEmailRef(w http.ResponseWriter, r *http.Request)
 		h.serverError(w, fmt.Errorf("opening balance: %w", err))
 		return
 	}
+	h.LiveData.Bump(userID(ctx)) // the account is new even when no fill books
 	dest := "/accounts?flash=created"
 	if n := h.retryEmailFillsFor(ctx, ref); n > 0 {
 		dest += "&mwfills=" + strconv.Itoa(n)
@@ -658,6 +659,15 @@ func (h *Handlers) AccountsBulkSave(w http.ResponseWriter, r *http.Request) {
 
 	firmChanged := map[int64]bool{}
 	saved := 0
+	// Retiring an account or changing its type moves every aggregate that
+	// skips retired accounts or groups by type, trades or not: any saved row
+	// is news to the open pages and the phone. Deferred: each row commits on
+	// its own, so the ones before a failure count too.
+	defer func() {
+		if saved > 0 {
+			h.LiveData.Bump(userID(ctx))
+		}
+	}()
 	var aliasRefs []string
 	for _, acc := range allAccounts {
 		ri, present := byID[acc.ID]
@@ -716,16 +726,10 @@ func (h *Handlers) AccountsBulkSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for id := range firmChanged {
-		if err := h.ImportSvc.RebuildTradesForAccount(ctx, id); err != nil {
+		if err := h.ImportSvc.RebuildTradesForAccount(ctx, userID(ctx), id); err != nil {
 			h.logger().Warn("recompute trades after bulk save firm change",
 				"account_id", id, "err", err)
 		}
-	}
-	// Retiring an account or changing its type moves every aggregate that
-	// skips retired accounts or groups by type, trades or not: any saved row
-	// is news to the open pages and the phone.
-	if saved > 0 {
-		h.LiveData.Bump(userID(ctx))
 	}
 
 	dest := "/accounts?flash=saved"
@@ -1062,7 +1066,7 @@ func (h *Handlers) AccountsReassign(w http.ResponseWriter, r *http.Request) {
 	// and carry the destination's commission source, instead of waiting for
 	// the next import to happen to rebuild that symbol.
 	if h.ImportSvc != nil {
-		if err := h.ImportSvc.RebuildTradesForAccount(ctx, dstID); err != nil {
+		if err := h.ImportSvc.RebuildTradesForAccount(ctx, uid, dstID); err != nil {
 			h.logger().Warn("reassign: rebuild destination failed", "account", dstID, "err", err)
 		}
 	}
@@ -1126,6 +1130,12 @@ func (h *Handlers) AccountsDelete(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Copy sets span accounts: without this account's legs a set shrinks or
+	// stops being one, and only a rebuild knows which.
+	if _, err := copyset.Rebuild(ctx, h.Queries.WithTx(tx), userID(ctx)); err != nil {
+		h.serverError(w, fmt.Errorf("rebuild copy sets: %w", err))
+		return
+	}
 
 	if err := tx.Commit(); err != nil {
 		h.serverError(w, fmt.Errorf("commit: %w", err))
@@ -1150,7 +1160,7 @@ func (h *Handlers) AccountsRecomputeAll(w http.ResponseWriter, r *http.Request) 
 	}
 	var rebuilt, failed int
 	for _, a := range accounts {
-		if err := h.ImportSvc.RebuildTradesForAccount(ctx, a.ID); err != nil {
+		if err := h.ImportSvc.RebuildTradesForAccount(ctx, userID(ctx), a.ID); err != nil {
 			h.logger().Warn("recompute trades failed", "account_id", a.ID, "err", err)
 			failed++
 			continue
@@ -1265,7 +1275,7 @@ func (h *Handlers) recomputeAffectedTradesAfterFirmChange(ctx context.Context, a
 	// We don't need a new entrypoint — call the rebuild directly through the
 	// builder type. Wrap in a transaction so commission lookups + trade rewrites
 	// stay consistent.
-	return h.ImportSvc.RebuildTradesForAccount(ctx, accountID)
+	return h.ImportSvc.RebuildTradesForAccount(ctx, userID(ctx), accountID)
 }
 
 func strPtrOrNil(s string) *string {

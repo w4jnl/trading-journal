@@ -476,7 +476,11 @@ func (h *Handlers) PositionSuggestDismiss(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if pos.Opened.ID != 0 {
-		_ = h.Queries.DeleteAIOutput(ctx, models.DeleteAIOutputParams{UserID: userID(ctx), Kind: aiKindPositionLevels, Ref: aiLevelsRef(pos.AccountID, pos.Symbol, pos.Opened.ID)})
+		if err := h.Queries.DeleteAIOutput(ctx, models.DeleteAIOutputParams{UserID: userID(ctx), Kind: aiKindPositionLevels, Ref: aiLevelsRef(pos.AccountID, pos.Symbol, pos.Opened.ID)}); err != nil {
+			h.serverError(w, fmt.Errorf("dismiss suggestion: %w", err))
+			return
+		}
+		h.LiveData.Bump(userID(ctx))
 	}
 	if r.Header.Get("HX-Request") == "true" {
 		h.renderPositionSheet(w, r, pos, "")

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -48,4 +49,30 @@ func TestRecoverAndLog(t *testing.T) {
 		}()
 		abort.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
 	}()
+}
+
+// An open event stream ends when the server shuts down; a request that does
+// work is left alone.
+func TestEndStreamsAt(t *testing.T) {
+	shutdown, stop := context.WithCancel(context.Background())
+	entered := make(chan struct{})
+	h := endStreamsAt(shutdown, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			if r.Context().Err() != nil {
+				t.Error("a POST must not be cancelled by the shutdown")
+			}
+			return
+		}
+		close(entered)
+		<-r.Context().Done()
+	}))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/v1/events", nil))
+	}()
+	<-entered
+	stop()
+	<-done
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/mcp", nil))
 }

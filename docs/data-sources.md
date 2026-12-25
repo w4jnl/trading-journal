@@ -31,12 +31,14 @@ lost.
 **Accounts and instruments are created as they appear.** An unknown `(source, account ref)`
 pair becomes an account row; the firm is guessed from the ref (`APEX-` is Apex, `LFE`/`LFF` is
 Lucid, `U######` is IBKR, a MotiveWave source naming AMP is AMP, a TopstepX file is Topstep) and
-the account is flagged for setup when anything is unresolved. An unknown symbol root becomes a
+the account waits for your Confirm on `/accounts`: its type is a guess too (Live for IBKR and AMP,
+Prop · Eval for the rest). An unknown symbol root becomes a
 stub instrument with no tick specification; its trades exist but show no P&L until you fill the
 ticks in, and a recompute follows. CQG's `EP` is read as `ES` on AMP accounts.
 
 **Per-user inboxes.** `imports/inbox/<username>/` routes a drop to that user; the name must match
-an active user. A file dropped directly into `inbox/` belongs to the bootstrap user, which keeps
+an active user. A folder or a user added later is picked up within a minute, no restart needed;
+a folder that matches no user is logged and left alone. A file dropped directly into `inbox/` belongs to the bootstrap user, which keeps
 a single-trader setup simple:
 
 ```
@@ -112,7 +114,9 @@ e-mails while the CSV carries the AMP account number; set the account's **acct i
 
 **The CSV stays authoritative.** The Executions export carries the same order id as the
 e-mails, so importing it replaces the matching provisional rows exactly, and an end-of-day
-re-import never double counts. `/admin/transactions` shows each fill's import method; provisional
+re-import never double counts. A file without the Order ID column cannot be matched, so when it
+covers a period that already has e-mail fills it is refused with that explanation; export the
+Executions view with Order ID instead. `/admin/transactions` shows each fill's import method; provisional
 rows carry an `email · provisional` badge until a CSV supersedes them. Accounts live-synced
 through a broker API skip e-mail ingest.
 

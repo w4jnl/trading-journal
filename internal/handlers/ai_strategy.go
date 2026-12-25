@@ -598,6 +598,7 @@ func (h *Handlers) StrategyDraftApply(w http.ResponseWriter, r *http.Request) {
 		redirectLibrary(w, r, "strategies", "", "could not update the strategy: "+err.Error())
 		return
 	}
+	defer h.strategyChanged(userID(ctx))
 	if len(data.Checklist) > 0 {
 		if err := h.journalSvc().SetChecklistItems(ctx, userID(ctx), id, data.Checklist); err != nil {
 			redirectLibrary(w, r, "strategies", "", "playbook saved, but the checklist could not be: "+err.Error())
@@ -653,13 +654,18 @@ func (h *Handlers) StrategyDiscoverCreate(w http.ResponseWriter, r *http.Request
 			redirectLibrary(w, r, "strategies", "", "could not create the strategy (name already used?): "+err.Error())
 			return
 		}
+		defer h.strategyChanged(userID(ctx))
 		if err := h.journalSvc().SetChecklistItems(ctx, userID(ctx), st.ID, g.Rules); err != nil {
 			redirectLibrary(w, r, "strategies", "", "strategy created, but its checklist could not be saved: "+err.Error())
 			return
 		}
 		g.Created = true
 		data, _ := json.Marshal(groups)
-		_ = h.Queries.UpsertAIOutput(ctx, models.UpsertAIOutputParams{UserID: userID(ctx), Kind: aiKindDiscovery, Ref: "all", Body: out.Body, Data: string(data), Model: out.Model, Method: out.Method})
+		if err := h.Queries.UpsertAIOutput(ctx, models.UpsertAIOutputParams{UserID: userID(ctx), Kind: aiKindDiscovery, Ref: "all", Body: out.Body, Data: string(data), Model: out.Model, Method: out.Method}); err != nil {
+			// The strategy exists; only its group still offers "create".
+			redirectLibrary(w, r, "strategies", "", "strategy created, but the found group could not be marked as done: "+err.Error())
+			return
+		}
 		redirectLibrary(w, r, "strategies", "strategy-found", "")
 		return
 	}

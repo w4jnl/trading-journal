@@ -11,6 +11,10 @@ import (
 	"github.com/w4jnl/trading-journal/internal/models"
 )
 
+// aiDayRunMessage refuses a second full-day review (prepare_day) while the
+// in-app day run is going.
+const aiDayRunMessage = "An AI day review is running - wait for it to finish or cancel it before preparing another day."
+
 // ---- web routes for server-side AI analysis (all under /ai/, session-authed) ----
 //
 // Every route is a no-op (404) when AIJobs is nil (no server default and no
