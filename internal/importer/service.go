@@ -1219,6 +1219,11 @@ func userScopedDir(dir, username string) (string, error) {
 		return "", nil
 	}
 	if username != "" {
+		// auth.ValidUsername keeps such names out; a row from before that
+		// rule must still not steer a file out of the imports folder.
+		if username == "." || username == ".." || strings.ContainsAny(username, `/\`) {
+			return "", fmt.Errorf("username %q cannot be a folder name", username)
+		}
 		dir = filepath.Join(dir, username)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {

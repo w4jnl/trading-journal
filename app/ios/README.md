@@ -125,7 +125,7 @@ them, and the activity follows at its next update.
 
 ## Layout
 
-- `Shared/`: compiled into the app and, in later phases, every extension. `Wire.swift` (the
+- `Shared/`: compiled into the app and its extensions. `Wire.swift` (the
   API's JSON as Swift types, one decoder), `API.swift` (`TJAPI`: one bearer key, JSON in and
   out), `Keychain.swift`, `Brand.swift` (the web app's tokens, Inter and JetBrains Mono from
   `Fonts/`), `Formatting.swift`, `Markdown.swift`, `Route.swift`.

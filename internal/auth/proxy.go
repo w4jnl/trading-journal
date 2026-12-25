@@ -139,6 +139,10 @@ func (a *ProxyAuth) ResolveUser(r *http.Request) (*User, error) {
 				"username", username)
 			return nil, nil
 		}
+		if err := ValidUsername(username); err != nil {
+			slog.Warn("proxy auth: not provisioning this name", "username", username, "err", err)
+			return nil, nil
+		}
 		adminFlag := int64(0)
 		if isAdmin {
 			adminFlag = 1

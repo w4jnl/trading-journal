@@ -32,7 +32,9 @@ internal/
   copyset/           copy-set detection across accounts
   dayplan/ guardrail/ coach/   the plan, the intraday nudges, the rule checks
   levels/ excursion/   the stop-and-target lab grid, MFE/MAE from cached bars
+  levelmap/          the Levels page's price levels and zones
   ai/                providers, review and task runners, briefs
+  aimethod/          the review method: the skills every AI surface follows, the trader profile
   marketdata/ chartpng/   bar cache (Yahoo, TopstepX feed), server-side chart PNGs
   topstepx/ ibkr/ mwmail/ syncqueue/ markethours/   live sources and their scheduling
   gex/ gexview/      gex-engine client and the Gamma pages' view models

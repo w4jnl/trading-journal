@@ -21,6 +21,11 @@ built against it carries the same marketing version.
 - The balance shown after each trade counts from the start of an entry's day, as Accounts does; the balance form says so.
 - After a break of more than 60 days the dashboard draws the 60 days up to the last trade and names the date, instead of asking for a first import.
 - A planned stop on the profit side of the entry is still saved, but no longer counts as risk, so it cannot produce a flattering R. The message says so; a risk already on record stays when a stop is trailed.
+- `trading-journal users reset admin -config config.yaml` works as it reads. The users commands knew only `--config` and otherwise set the password in a new, empty database while reporting success. The config flag may stand before or after the command, a config file that does not exist is refused, and every users command names the database it works on.
+- A username created on the admin page, the command line or by a proxy sign-in is up to 64 letters, digits, spaces or `. _ - @ +`. It becomes a folder under `imports/`, so a name with a path in it could have pointed outside. Existing users keep their names.
+- `/mcp` refuses oversized requests, the MotiveWave listener warns when it is reachable without a password, and with `server.external_url` set the cross-site check goes by that address alone.
+- `config.example.yaml` no longer creates a journal for everyone the single sign-on lets through (`auto_provision: false`, the documented default). `ai.base_url` has no default any more: with `ai.enabled: true` it must be set.
+- The Docker image has a healthcheck (`trading-journal healthcheck`), releases carry build provenance, and `make build` stamps the version.
 
 ## 2.30.1, 2026-12-13
 

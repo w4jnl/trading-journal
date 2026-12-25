@@ -28,8 +28,9 @@ Paths inside the container: `/etc/trading-journal/config.yaml`, `/var/lib/tradin
 `/var/lib/trading-journal/oi_dashboard` read-only for the open-interest files. To update, `docker
 compose pull && docker compose up -d`; migrations run at start. There is no shell in the image,
 so user management runs as `docker compose run --rm trading-journal users add bob
---config=/etc/trading-journal/config.yaml` against the mounted database, or you switch to proxy
-mode. `GET /healthz` is the probe. [Docker/README.md](../Docker/README.md)
+-config /etc/trading-journal/config.yaml` against the mounted database, or you switch to proxy
+mode. `GET /healthz` is the probe; the image's own healthcheck asks it (`trading-journal
+healthcheck`). [Docker/README.md](../Docker/README.md)
 has the manual multi-arch build.
 
 ## Binary
@@ -64,7 +65,7 @@ environment variable that wins over the YAML, for Docker secrets or a systemd `E
 | --- | --- | --- |
 | `auth.session_secret` | `TJ_SESSION_SECRET` | sessions, CSRF tokens, the act-as cookie |
 | `secrets.encryption_key` | `TJ_ENCRYPTION_KEY` | users' AI provider keys and TopstepX credentials (AES-256-GCM) |
-| `ai.api_key`, `gex.api_key`, `topstepx.encryption_key`, `apns.key_file` | `TJ_AI_API_KEY`, `TJ_GEX_API_KEY`, `TJ_TOPSTEPX_ENC_KEY`, `TJ_APNS_KEY` | the server-wide AI key, the gex-engine token, the older TopstepX key, the APNs key PEM |
+| `ai.api_key`, `gex.api_key`, `topstepx.encryption_key`, `apns.key` or `apns.key_file` | `TJ_AI_API_KEY`, `TJ_GEX_API_KEY`, `TJ_TOPSTEPX_ENC_KEY`, `TJ_APNS_KEY` | the server-wide AI key, the gex-engine token, the older TopstepX key, the APNs key PEM |
 | `mw_email.smtp_username`, `mw_email.smtp_password` | `TJ_MW_EMAIL_SMTP_USERNAME`, `TJ_MW_EMAIL_SMTP_PASSWORD` | the login MotiveWave's mail client presents to the embedded SMTP listener |
 
 Generate the keys with `openssl rand -hex 32` and back them up with the database: a restored

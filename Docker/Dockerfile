@@ -72,6 +72,11 @@ LABEL org.opencontainers.image.title="Trading Journal" \
       org.opencontainers.image.source="https://github.com/w4jnl/trading-journal" \
       org.opencontainers.image.licenses="Apache-2.0"
 
+# The image has no shell or curl, so the binary asks itself. The start period
+# covers migrations and the snapshot taken before them.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s \
+  CMD ["/app/trading-journal", "healthcheck", "-config", "/etc/trading-journal/config.yaml"]
+
 USER nonroot:nonroot
 ENTRYPOINT ["/app/trading-journal"]
 CMD ["-config", "/etc/trading-journal/config.yaml"]

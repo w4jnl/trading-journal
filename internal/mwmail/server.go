@@ -120,6 +120,13 @@ func (s *Server) Run(ctx context.Context) error {
 		"auth", s.Cfg.Username != "", "archive_dir", s.Cfg.ArchiveDir,
 		"seeded_dedup", arch.size(), "ingest", s.Ingest != nil)
 
+	if host, _, err := net.SplitHostPort(s.Cfg.ListenAddr); err == nil && !s.authRequired() {
+		if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+			s.logger().Warn("mw email: anyone who can reach this port can deliver fills; set smtp_username and smtp_password, or listen on 127.0.0.1",
+				"addr", s.Cfg.ListenAddr)
+		}
+	}
+
 	// Boot sweep: replay the archive through the ingest path so fills whose
 	// live ingest was missed (capture-only phase, crash between archive and
 	// ingest, transient DB error) still land. Safe to run every boot: replay

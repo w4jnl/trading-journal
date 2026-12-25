@@ -116,9 +116,10 @@ ai:
   enabled: false
   # Only "openai" (OpenAI-compatible) for now.
   provider: "openai"
-  # Chat-completions base URL. Default points at a local MLX server; for OpenAI use
-  # "https://api.openai.com/v1", for OpenRouter "https://openrouter.ai/api/v1".
-  base_url: "http://0.0.0.0:8080/v1"
+  # Chat-completions base URL, required when enabled: a local model server
+  # ("http://127.0.0.1:1234/v1"), "https://api.openai.com/v1" for OpenAI,
+  # "https://openrouter.ai/api/v1" for OpenRouter.
+  base_url: ""
   # Model id the endpoint serves (local model name, "gpt-4o-mini",
   # "anthropic/claude-3.5-sonnet" on OpenRouter, ...).
   model: ""
@@ -174,6 +175,7 @@ secrets:
 apns:
   # enabled: false           # uncomment to force-disable with the key still set
   key_file: ""               # e.g. /etc/trading-journal/AuthKey_ABC123DEF4.p8
+  # key: ""                  # the PEM itself instead of a file; TJ_APNS_KEY is the better place
   key_id: ""
   team_id: ""
   topic: "nl.w4j.tradingjournal"
@@ -252,7 +254,7 @@ ibkr:
 # Email).
 mw_email:
   enabled: false
-  listen_addr: ":2525"       # bind the LAN/Tailscale interface, never WAN
+  listen_addr: ":2525"       # bind the LAN/Tailscale interface (or 127.0.0.1), never WAN
   tls_mode: "off"            # off | implicit | starttls
   # tls_cert: ""             # PEM paths; required unless tls_mode=off
   # tls_key: ""
@@ -291,9 +293,9 @@ sync_log_retention_days: 2
 # row, even on a single-trader deploy where there's only one of them.
 auth:
   # "local" runs the built-in login UI with bcrypt-hashed passwords and
-  # sqlite-backed sessions. "proxy" is reserved for a future phase where
-  # a reverse proxy (Authelia, oauth2-proxy, Caddy forward_auth) sets a
-  # Remote-User header.
+  # sqlite-backed sessions. "proxy" takes the identity from a reverse proxy
+  # (Authelia, oauth2-proxy, Caddy forward_auth) that sets a Remote-User
+  # header; see docs/auth.md.
   mode: "local"
 
   # Username assigned ownership of all pre-multiuser data on the very
@@ -321,7 +323,7 @@ auth:
   # private network -- without TLS the cookie travels in cleartext.
   # cookie_secure: false
 
-  # Proxy-mode settings (only consulted when mode = "proxy"). Phase 3.
+  # Proxy-mode settings (only consulted when mode = "proxy").
   proxy:
     user_header: "Remote-User"
     email_header: "Remote-Email"
@@ -331,12 +333,11 @@ auth:
     # CIDR allowlist for r.RemoteAddr -- requests that don't originate
     # from a trusted proxy are rejected before any header is read.
     trusted_proxies: []
-    # Provision unknown users automatically on first sight. Convenient
-    # for a single-tenant SSO where every authenticated identity should
-    # have a journal account; flip to false if your SSO covers a wider
-    # audience than the journal should serve, so a typo doesn't
-    # silently grow your user list.
-    auto_provision: true
+    # Provision unknown users automatically on first sight. Off by default:
+    # everyone your SSO lets through would get a journal. Turn it on when
+    # that is what you want; otherwise add users with the users CLI or on
+    # the admin page.
+    auto_provision: false
     # Where /logout should redirect (your SSO logout URL). When unset,
     # /logout returns a stub page asking the user to sign out through
     # the SSO.

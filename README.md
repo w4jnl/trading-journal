@@ -8,11 +8,12 @@ the day, write about the trades and get told, in your own words, when you are ab
 a mistake. One Go binary with SQLite, an iPhone app, and an API that AI assistants can use.
 
 The web app is server-rendered with HTMX, so there is no JavaScript build and nothing leaves
-your network unless you configure a broker, a model provider or the phone's push. Prop-firm
-accounts driven by a copytrader, several accounts per decision, day plans with a max loss, a
-guardrail that nudges while you trade, AI reviews that suggest but never decide: the features
-are the ones a discretionary ES and NQ day trader needs, built for one trader and published
-because the approach may be useful to others.
+your network but the requests for price bars (Yahoo, which you can switch off) unless you
+configure a broker, a model provider or the phone's push. Prop-firm accounts driven by a
+copytrader, several accounts per decision, day plans with a max loss, a guardrail that nudges
+while you trade, AI reviews that suggest but never decide: the features are the ones a
+discretionary ES and NQ day trader needs, built for one trader and published because the
+approach may be useful to others.
 
 <p align="center"><img src="assets/readme/dashboard-dark.png" alt="The dashboard in the dark theme: two open ES positions with their stop, target and risk, a 60-day cumulative P&L curve, the day's net P&L as a hero number with its best and worst trade, a 30-day stat strip with sparklines, and equity by account type" width="900"></p>
 
@@ -30,7 +31,7 @@ because the approach may be useful to others.
 
 ## Setup
 
-Current version: 2.18.6 · [release notes](CHANGELOG.md). Linux and macOS on amd64 and arm64 run
+The newest version is on top of the [release notes](CHANGELOG.md). Linux and macOS on amd64 and arm64 run
 the server; the phone app needs iOS 18 and is built from source with your own Apple team.
 
 1. Run it. With Docker, from the `Docker/` folder of a checkout:
@@ -42,14 +43,14 @@ the server; the phone app needs iOS 18 and is built from source with your own Ap
    ```
    Or from source, with Go 1.26 or newer and no cgo:
    ```sh
-   go build -o trading-journal ./cmd/server
+   make build                                # or: go build -o trading-journal ./cmd/server
    cp config.example.yaml config.yaml
    ./trading-journal -config config.yaml     # listens on :8080, writes ./data/trading.db
    ```
 2. Set the first password. The first start creates the user `admin` (`auth.bootstrap_user`):
    ```sh
-   ./trading-journal users reset admin       # asks for the password; with Docker:
-   # docker compose run --rm trading-journal users reset admin --config=/etc/trading-journal/config.yaml
+   ./trading-journal users reset admin -config config.yaml     # asks for the password; with Docker:
+   # docker compose run --rm trading-journal users reset admin -config /etc/trading-journal/config.yaml
    ```
    Open http://localhost:8080 and sign in.
 3. Bring the first fills. Export the Executions view from MotiveWave (or the orders export from
@@ -101,7 +102,8 @@ What this journal does about it:
   drafts come as dashed suggestions you accept or dismiss, each review names one lesson for a
   ledger, and the model only ever gets the app's own measurements. Bring your own provider key,
   run a local model, or let Claude or ChatGPT read the journal over MCP instead.
-- Your network, your SQLite file, your fonts: nothing calls home.
+- Your network, your SQLite file, your fonts: nothing calls home. Chart bars come from Yahoo
+  Finance by symbol, with no account data; `market_data.enabled: false` stops that too.
 
 Compared with:
 
@@ -176,7 +178,7 @@ Not planned:
 - Order entry or anything that talks to a broker in the trade's direction.
 - A JavaScript single-page app; the UI is server-rendered with HTMX partials.
 
-The journal is at 2.18.6 (2026-10-17). [`CHANGELOG.md`](CHANGELOG.md) lists what changed in
+[`CHANGELOG.md`](CHANGELOG.md) lists what changed in
 every release, newest first, for the server and the app; the same text is on each GitHub
 release.
 

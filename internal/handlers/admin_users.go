@@ -55,6 +55,10 @@ func (h *Handlers) AdminUsersCreate(w http.ResponseWriter, r *http.Request) {
 		redirectAdminUsers(w, r, "", "username and password are required")
 		return
 	}
+	if err := auth.ValidUsername(username); err != nil {
+		redirectAdminUsers(w, r, "", err.Error())
+		return
+	}
 	if len(password) < 8 {
 		redirectAdminUsers(w, r, "", "password must be at least 8 characters")
 		return

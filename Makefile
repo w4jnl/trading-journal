@@ -5,7 +5,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 .PHONY: build test vet smoke ios-project ios-build ios-test ios-screens ios-device ios-testflight ios-fixtures
 
 build:
-	go build -o $(BIN) ./cmd/server
+	go build -ldflags "-X main.Version=$(VERSION)" -o $(BIN) ./cmd/server
 
 test:
 	go test -race ./...
