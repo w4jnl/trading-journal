@@ -151,7 +151,7 @@ func (h *Handlers) planEvidenceFor(ctx context.Context, day time.Time) planEvide
 		ev.RecentDays = append(ev.RecentDays, rd)
 	}
 
-	ev.OpenLessons = h.openLessons(ctx, day.AddDate(0, 0, -openLessonDays).Format("2006-01-02"))
+	ev.OpenLessons = h.openLessons(ctx)
 	if len(ev.OpenLessons) > 5 {
 		ev.OpenLessons = ev.OpenLessons[:5]
 	}

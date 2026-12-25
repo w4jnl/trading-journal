@@ -66,19 +66,19 @@
   <table class="trades-table open-strip__table{{if eq .View "sets"}} sets-table{{end}}">
     <thead>
       <tr>
-        {{if eq .View "sets"}}<th class="c-x"></th>{{end}}
-        <th class="c-time">Opened</th>
-        <th class="c-acct">Account</th>
-        <th class="c-sym">Symbol</th>
-        <th class="c-dir">Dir</th>
-        <th class="tabular c-qty">Qty</th>
-        <th class="tabular c-entry">Avg entry</th>
-        <th class="tabular c-last">Last</th>
-        <th class="tabular c-net">Unrealized</th>
-        <th class="tabular c-stop">Stop</th>
-        <th class="tabular c-target">Target</th>
-        <th class="tabular c-risk">Risk</th>
-        <th class="tabular c-tostop" title="Ticks from the last price to the stop; negative once price is through it">To stop</th>
+        {{if eq .View "sets"}}<th scope="col" class="c-x"><span class="sr-only">Accounts</span></th>{{end}}
+        <th scope="col" class="c-time">Opened</th>
+        <th scope="col" class="c-acct">Account</th>
+        <th scope="col" class="c-sym">Symbol</th>
+        <th scope="col" class="c-dir">Dir</th>
+        <th scope="col" class="tabular c-qty">Qty</th>
+        <th scope="col" class="tabular c-entry">Avg entry</th>
+        <th scope="col" class="tabular c-last">Last</th>
+        <th scope="col" class="tabular c-net">Unrealized</th>
+        <th scope="col" class="tabular c-stop">Stop</th>
+        <th scope="col" class="tabular c-target">Target</th>
+        <th scope="col" class="tabular c-risk">Risk</th>
+        <th scope="col" class="tabular c-tostop" title="Ticks from the last price to the stop; negative once price is through it">To stop</th>
       </tr>
     </thead>
     <tbody>

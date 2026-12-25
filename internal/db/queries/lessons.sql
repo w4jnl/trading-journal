@@ -19,10 +19,12 @@ ORDER BY day DESC, id DESC
 LIMIT ?;
 
 -- name: ListOpenLessons :many
--- Lessons not marked learned, from day on, newest first.
+-- Lessons not marked learned, newest first. No age limit: only the trader
+-- closes a lesson. The cap bounds what one page can hold.
 SELECT * FROM lessons
-WHERE user_id = ? AND learned_at IS NULL AND day >= ?
-ORDER BY day DESC, id DESC;
+WHERE user_id = ? AND learned_at IS NULL
+ORDER BY day DESC, id DESC
+LIMIT 500;
 
 -- name: MarkLessonLearned :execrows
 UPDATE lessons SET learned_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND learned_at IS NULL;

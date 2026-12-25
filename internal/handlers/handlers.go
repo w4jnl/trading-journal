@@ -616,6 +616,7 @@ func (h *Handlers) funcMap() template.FuncMap {
 		// pnlSign is the sentiment class for a signed amount: colour follows
 		// the SIGN, never the column - a "worst" that is positive is green.
 		"pnlSign": pnlSign,
+		"comm":    tradeCommission,
 		// groupTrades folds copy sets (the same decision filled on
 		// several accounts within two seconds) into one row per decision for
 		// the journal trade tables; see groupLinkedTrades.
@@ -1027,4 +1028,17 @@ func pnlBand(prefix string, net float64, hasData bool, strong float64) string {
 		return prefix + "neg-strong"
 	}
 	return prefix + "neg"
+}
+
+// tradeCommission is a closed trade's commission. A trade with a gross result
+// and no commission has no rate for its firm and contract size: its net is
+// its gross, and the cell says so. "—" is a trade that has no money figures.
+func tradeCommission(commission, gross *float64) template.HTML {
+	switch {
+	case commission != nil:
+		return template.HTML(fmt.Sprintf("%.2f", *commission))
+	case gross != nil:
+		return `<span class="no-rate" title="No commission rate for this firm and contract size, so net equals gross. Set it under Commissions.">no rate</span>`
+	}
+	return "—"
 }

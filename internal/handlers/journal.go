@@ -786,6 +786,7 @@ func (h *Handlers) JournalPage(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"NavActive":        "journal",
 		"BackHref":         backHref,
+		"PageURL":          pageURL(r),
 		"JournalOpen":      journalOpen,
 		"Coach":            coachRep,
 		"Date":             dateStr,

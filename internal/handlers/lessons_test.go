@@ -120,7 +120,7 @@ func TestReviewLessonsLedger(t *testing.T) {
 	if !strings.Contains(user, `"recentLessons"`) || !strings.Contains(user, "Let the first pullback come.") {
 		t.Errorf("the next review was not handed the recent lessons")
 	}
-	open := h.openLessons(ctx, "2000-01-01")
+	open := h.openLessons(ctx)
 	if len(open) != 1 || open[0].Key != "chased" || open[0].Count != 2 || open[0].Name != "Chased the entry" {
 		t.Fatalf("open lessons: %+v", open)
 	}
@@ -152,7 +152,7 @@ func TestReviewLessonsLedger(t *testing.T) {
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/journal/lessons?flash=learned" {
 		t.Fatalf("learned = %d %q", rec.Code, rec.Header().Get("Location"))
 	}
-	if open := h.openLessons(ctx, "2000-01-01"); len(open) != 0 {
+	if open := h.openLessons(ctx); len(open) != 0 {
 		t.Errorf("still open after Learned: %+v", open)
 	}
 	if d, _ := h.buildDigest(ctx, monday, "2026-W41"); len(d.Lessons) != 1 || d.Lessons[0].Open != 0 {

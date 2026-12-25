@@ -50,14 +50,14 @@
   <table>
     <thead>
       <tr>
-        <th>Entry</th>
-        <th>Account</th>
-        <th>Symbol</th>
-        <th>Dir</th>
-        <th>Horizon</th>
-        <th class="tabular">Qty</th>
-        <th class="tabular">Net P&amp;L</th>
-        {{if $allowUnlink}}<th></th>{{end}}
+        <th scope="col">Entry</th>
+        <th scope="col">Account</th>
+        <th scope="col">Symbol</th>
+        <th scope="col">Dir</th>
+        <th scope="col">Horizon</th>
+        <th scope="col" class="tabular">Qty</th>
+        <th scope="col" class="tabular">Net P&amp;L</th>
+        {{if $allowUnlink}}<th scope="col"><span class="sr-only">Unlink</span></th>{{end}}
       </tr>
     </thead>
     <tbody>

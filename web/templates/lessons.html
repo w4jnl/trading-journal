@@ -14,7 +14,7 @@
 {{if eq .Flash "learned"}}<div class="flash success mb-16" role="status">Marked learned.</div>{{end}}
 
 <section class="card">
-  <div class="card-title">Open · last 30 days</div>
+  <div class="card-title">Open · until you mark them learned</div>
   {{if .Open}}
   <ul class="lesson-list">
     {{range .Open}}
@@ -38,7 +38,7 @@
   <div class="card-title">Last 90 days</div>
   {{if .Recent}}
   <div class="table-scroll"><table class="lessons-table">
-    <thead><tr><th>Day</th><th>Note</th><th>Mistake</th><th>Lesson</th><th></th></tr></thead>
+    <thead><tr><th scope="col">Day</th><th scope="col">Note</th><th scope="col">Mistake</th><th scope="col">Lesson</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {{range .Recent}}
     <tr{{if .LearnedAt}} class="lesson-row--learned"{{end}}>

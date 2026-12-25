@@ -2545,3 +2545,6 @@ button.gxe-chip--ghost { border-style: dashed; opacity: 0.75; }
 .trade-sheet__title { margin: 0; font-size: var(--fs-14); font-weight: var(--fw-semibold); line-height: 1.55; }
 /* Key hints are for a keyboard: not on a phone or a touch screen. */
 @media (max-width: 700px), (hover: none) { .trade-sheet__keyhint { display: none; } }
+
+/* A closed trade whose firm and contract size have no commission rate. */
+.no-rate { color: var(--warn-text, var(--warn)); font-family: var(--font-sans); font-size: var(--fs-11); white-space: nowrap; cursor: help; }

@@ -141,6 +141,7 @@ type labResult struct {
 	BestTgt   float64
 	BestFound bool
 	PointUSD  float64 // money per point of one contract of the filtered root (0 when mixed)
+	NoTicks   string  // the chosen instrument when it has no tick size yet
 	Scatter   []labScatterPt
 	HeatMax   float64 // scatter axes, points
 	BestMax   float64
@@ -278,6 +279,8 @@ func (h *Handlers) runLab(ctx context.Context, f labFilters) (*labResult, error)
 		if inst, err := h.rq().GetInstrument(ctx, f.Root); err == nil {
 			if inst.TickSize != nil && *inst.TickSize > 0 {
 				tick = *inst.TickSize
+			} else {
+				res.NoTicks = f.Root
 			}
 			if p, ok := positions.PointValue(inst); ok {
 				res.PointUSD = p

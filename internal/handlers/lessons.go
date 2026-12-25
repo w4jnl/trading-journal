@@ -149,9 +149,6 @@ type lessonGroup struct {
 	Texts    []string `json:"-"`      // up to 5 of the group's lessons, newest first
 }
 
-// openLessonDays is how far back a lesson still counts as open.
-const openLessonDays = 30
-
 // groupLessons groups lessons (newest first) by mistake, the most repeated
 // first, then the newest.
 func groupLessons(rows []models.Lesson) []lessonGroup {
@@ -188,9 +185,9 @@ func groupLessons(rows []models.Lesson) []lessonGroup {
 	return res
 }
 
-// openLessons groups the trader's open lessons since a day.
-func (h *Handlers) openLessons(ctx context.Context, since string) []lessonGroup {
-	rows, err := h.rq().ListOpenLessons(ctx, models.ListOpenLessonsParams{UserID: userID(ctx), Day: since})
+// openLessons groups the lessons the trader has not marked learned.
+func (h *Handlers) openLessons(ctx context.Context) []lessonGroup {
+	rows, err := h.rq().ListOpenLessons(ctx, userID(ctx))
 	if err != nil {
 		h.logger().Warn("open lessons", "err", err)
 		return nil
@@ -200,8 +197,7 @@ func (h *Handlers) openLessons(ctx context.Context, since string) []lessonGroup 
 
 // topOpenLessons is the few open lessons a plan or a digest leads with.
 func (h *Handlers) topOpenLessons(ctx context.Context, n int) []lessonGroup {
-	since := h.now().In(h.localTZ()).AddDate(0, 0, -openLessonDays).Format("2006-01-02")
-	all := h.openLessons(ctx, since)
+	all := h.openLessons(ctx)
 	if len(all) > n {
 		all = all[:n]
 	}
@@ -242,7 +238,7 @@ func (h *Handlers) LessonsPage(w http.ResponseWriter, r *http.Request) {
 	h.renderPage(w, r, "lessons.html", map[string]any{
 		"NavActive": "journal",
 		"BackHref":  validBackHref(r),
-		"Open":      h.openLessons(ctx, now.AddDate(0, 0, -openLessonDays).Format("2006-01-02")),
+		"Open":      h.openLessons(ctx),
 		"Recent":    recent,
 		"Flash":     r.URL.Query().Get("flash"),
 	})
