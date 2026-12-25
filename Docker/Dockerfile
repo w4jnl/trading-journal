@@ -15,7 +15,7 @@
 # -----------------------------------------------------------------------------
 
 # --- Stage 1: build ----------------------------------------------------------
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
 
 # Buildx fills these from --platform; default to host arch when not present
 # so `docker build` on the local platform still works without buildx.
