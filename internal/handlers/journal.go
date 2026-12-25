@@ -796,6 +796,7 @@ func (h *Handlers) JournalPage(w http.ResponseWriter, r *http.Request) {
 		"PrevDay":          prevDay,
 		"NextDay":          nextDay,
 		"Today":            time.Now().In(h.localTZ()).Format("2006-01-02"),
+		"IsFuture":         date.After(todayLocal(h.localTZ())),
 		"HasEntry":         hasEntry,
 		"Entry":            entry,
 		"AIPending":        h.AIReviews.EntryPending(entry.ID),

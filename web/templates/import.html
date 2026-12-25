@@ -15,7 +15,9 @@
       <div style="font-weight: 600; font-size: 16px; margin-bottom: 4px;">Drop .csv files here</div>
       <div class="muted" style="margin-bottom: 18px;">or pick from disk (multiple allowed)</div>
       <div class="row" style="justify-content: center;">
-        <input type="file" name="file" accept=".csv" multiple required>
+        <input type="file" name="file" id="import-files" class="sr-only" accept=".csv" multiple required aria-describedby="import-chosen">
+        <label for="import-files" class="btn btn--secondary">Choose files</label>
+        <span id="import-chosen" class="muted" role="status"></span>
         <button type="submit" class="btn btn--primary">Import</button>
         <span id="busy" class="muted htmx-indicator"><span class="spinner"></span> working…</span>
       </div>
@@ -42,7 +44,7 @@
     border-color: var(--accent);
     background: var(--accent-soft);
   }
-  .drop-zone input[type=file] { font-size: 12px; }
+  #import-files:focus-visible + label { outline: 2px solid var(--accent-text); outline-offset: 2px; }
   @media (max-width: 600px) {
     .drop-zone { padding: 36px 16px; min-height: 200px; }
   }
@@ -52,6 +54,11 @@
     const zone = document.getElementById('drop-zone');
     if (!zone) return;
     const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+    const picked = document.getElementById('import-files');
+    picked.addEventListener('change', () => {
+      const n = Array.from(picked.files).map((f) => f.name);
+      document.getElementById('import-chosen').textContent = n.length > 3 ? n.length + ' files chosen' : n.join(', ');
+    });
     ['dragenter', 'dragover'].forEach((ev) => {
       zone.addEventListener(ev, (e) => { stop(e); zone.classList.add('dragover'); });
     });
@@ -125,7 +132,7 @@
         </td>
         <td class="tabular num">{{.ExecsAdded}}</td>
         <td class="tabular num">{{.TradesAdded}}</td>
-        <td><span class="muted">{{derefStr .SourceFile}}</span></td>
+        <td><span class="muted" title="{{derefStr .SourceFile}}">{{baseName .SourceFile}}</span></td>
         {{$n := importNote .Message}}
         <td>{{if $n.Raw}}<span class="{{if eq .Status "success"}}muted{{else}}import-problem{{end}}" title="{{$n.Raw}}">{{$n.Summary}}</span>{{end}}</td>
       </tr>

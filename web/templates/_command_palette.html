@@ -6,9 +6,10 @@ Static catalog only in v1: navigation entries, theme toggle, "new journal
 entry today". No server-side search.
 */}}
 {{define "command_palette"}}
-<div id="cmdk-backdrop" role="dialog" aria-modal="true" aria-label="Command palette">
-  <div class="cmdk" role="combobox" aria-expanded="true" aria-controls="cmdk-list">
-    <input id="cmdk-input" class="cmdk-input no-style" type="text" placeholder="Type a command or page..." autocomplete="off" spellcheck="false">
+<div id="cmdk-backdrop">
+  <div class="cmdk" role="dialog" aria-modal="true" aria-label="Command palette">
+    <input id="cmdk-input" class="cmdk-input no-style" type="text" placeholder="Type a command or page..." autocomplete="off" spellcheck="false"
+           role="combobox" aria-label="Search pages and commands" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list">
     <ul id="cmdk-list" class="cmdk-list" role="listbox" aria-label="Commands">
       {{/* Items rendered by JS so we can filter and assign aria-selected. */}}
     </ul>
@@ -39,6 +40,9 @@ entry today". No server-side search.
       { kind: 'Go to', label: 'Journal',    href: '/journal'    },
       { kind: 'Go to', label: 'Lessons',    href: '/journal/lessons' },
       { kind: 'Go to', label: 'Analytics',  href: '/analytics'  },
+      { kind: 'Go to', label: 'Stop & target lab', href: '/analytics/lab' },
+      { kind: 'Go to', label: 'Digest',     href: '/digest'     },
+      { kind: 'Go to', label: 'Levels',     href: '/levels'     },
       { kind: 'Go to', label: 'Import',     href: '/import'     },
       { kind: 'Go to', label: 'Accounts',   href: '/accounts'   },
       { kind: 'Go to', label: 'Commissions', href: '/commissions' },
@@ -166,14 +170,20 @@ entry today". No server-side search.
     function render() {
       if (!filtered.length) {
         list.innerHTML = '<li class="cmdk-empty">No commands match.</li>';
+        input.removeAttribute('aria-activedescendant');
         return;
       }
       list.innerHTML = filtered.map(function (it, i) {
-        return '<li class="cmdk-item" role="option" data-index="' + i + '" aria-selected="' + (i === sel) + '">' +
+        return '<li class="cmdk-item" role="option" id="cmdk-opt-' + i + '" data-index="' + i + '" aria-selected="' + (i === sel) + '">' +
                '<span>' + escapeHtml(it.label) + '</span>' +
                '<span class="cmdk-kind">' + escapeHtml(it.kind) + '</span>' +
                '</li>';
       }).join('');
+      /* Focus stays in the field; this names the highlighted row to a
+         screen reader, and keeps it in view for everyone. */
+      input.setAttribute('aria-activedescendant', 'cmdk-opt-' + sel);
+      var cur = document.getElementById('cmdk-opt-' + sel);
+      if (cur) cur.scrollIntoView({ block: 'nearest' });
     }
 
     function escapeHtml(s) {
@@ -215,7 +225,10 @@ entry today". No server-side search.
       render();
     }
 
+    var opener = null;
+
     function open() {
+      opener = document.activeElement;
       backdrop.classList.add('show');
       input.value = '';
       /* Empty-query state: recent items on top, then full static catalog. */
@@ -227,6 +240,8 @@ entry today". No server-side search.
 
     function close() {
       backdrop.classList.remove('show');
+      if (opener && opener !== document.body && document.contains(opener)) opener.focus();
+      opener = null;
     }
 
     function execute() {
@@ -253,7 +268,8 @@ entry today". No server-side search.
         return;
       }
       if (!backdrop.classList.contains('show')) return;
-      if (e.key === 'Escape') { e.preventDefault(); close(); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); }
+      else if (e.key === 'Tab') { e.preventDefault(); } /* the field is the dialog's one stop */
       else if (e.key === 'ArrowDown') {
         e.preventDefault();
         sel = (sel + 1) % Math.max(filtered.length, 1);

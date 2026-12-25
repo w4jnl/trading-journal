@@ -1,0 +1,13 @@
+{{define "title"}}{{.Title}} — Trading Journal{{end}}
+
+{{define "content"}}
+<div class="empty-state">
+  <h1 class="empty-title">{{.Title}}</h1>
+  <p class="empty-sub">{{.Text}}</p>
+  <p class="row" style="justify-content: center; margin-top: 16px;">
+    {{if .BackHref}}<a href="{{.BackHref}}" class="btn btn--primary">Back</a>{{end}}
+    <a href="/dashboard" class="btn btn--secondary">Dashboard</a>
+  </p>
+  <p class="subtle num">{{.Status}}</p>
+</div>
+{{end}}

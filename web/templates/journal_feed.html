@@ -198,7 +198,7 @@
   .filter-active-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
   .fchip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px;
            border-radius: var(--r-pill); font-size: 12px; font-weight: 500;
-           background: var(--accent-soft); color: var(--accent); text-decoration: none;
+           background: var(--accent-soft); color: var(--accent-text); text-decoration: none;
            transition: background var(--t-fast); }
   .fchip:hover { background: color-mix(in srgb, var(--accent) 28%, transparent); }
   .fchip-x { font-size: 10px; opacity: 0.75; }
@@ -211,7 +211,7 @@
   .chip input[type=checkbox] { display: none; }
   .chip:has(:checked).scope-day   { background: var(--info-soft);   border-color: var(--info);   color: var(--info); }
   .chip:has(:checked).scope-trade { background: var(--warn-soft);   border-color: var(--warn);   color: var(--warn); }
-  .chip:has(:checked).scope-week  { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .chip:has(:checked).scope-week  { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
   .chip:has(:checked).scope-group { background: var(--group-soft); border-color: var(--group); color: var(--group); }
   .chip:has(:checked).tag-good    { background: var(--pos-soft);    border-color: var(--pos);    color: var(--pos); }
   .chip:has(:checked).tag-neutral { background: var(--bg-sunken);   border-color: var(--fg-muted); color: var(--fg); }
@@ -262,7 +262,7 @@
                  text-transform: uppercase; letter-spacing: 0.04em; align-self: start; justify-self: start; }
   .scope-badge.scope-day   { background: var(--info-soft);   color: var(--info); }
   .scope-badge.scope-trade { background: var(--warn-soft);   color: var(--warn); }
-  .scope-badge.scope-week  { background: var(--accent-soft); color: var(--accent); }
+  .scope-badge.scope-week  { background: var(--accent-soft); color: var(--accent-text); }
   .scope-badge.scope-group { background: var(--group-soft); color: var(--group); }
   .entry-main .date { font-weight: 600; color: var(--fg); }
   .entry-main .meta { color: var(--fg-muted); font-size: 13px; margin-left: 6px; }

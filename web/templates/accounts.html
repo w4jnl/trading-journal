@@ -171,11 +171,11 @@
             {{if eq $a.ImportSource "motivewave_csv"}}
             {{if $a.EmailRef}}<span class="tv subtle" style="font-size: 11px;" title="The account id as MotiveWave's fill-notification emails report it (AMP/CQG emails carry a different id than the CSV export)."><br>acct id in emails <code class="num">{{derefStr $a.EmailRef}}</code></span>{{end}}
             <div class="te subtle" style="font-size: 11px;" title="The account id as MotiveWave's fill-notification EMAILS report it. Needed when it differs from the CSV export's account ref — seen on AMP/CQG, where emails carry the CQG-internal account id. Leave empty when email and CSV agree (Rithmic, IBKR).">acct id in emails
-              <input form="accounts-form" type="text" name="accounts.{{$a.ID}}.email_ref" value="{{if $a.EmailRef}}{{derefStr $a.EmailRef}}{{end}}" placeholder="—" style="width: 110px;">
+              <input form="accounts-form" type="text" name="accounts.{{$a.ID}}.email_ref" aria-label="Account id in e-mails, {{$a.Name}}" value="{{if $a.EmailRef}}{{derefStr $a.EmailRef}}{{end}}" placeholder="—" style="width: 110px;">
             </div>
             {{end}}
             <div class="te subtle" style="font-size: 11px;" title="Accounts a copier drives together: give them the same group name and their legs count as one decision even when a follower's fill lands up to 30 seconds later (IBKR reports to the second, the copier adds latency). Leave empty for an account that copies nothing.">copy group
-              <input form="accounts-form" type="text" name="accounts.{{$a.ID}}.copy_group" value="{{if $a.CopyGroup}}{{derefStr $a.CopyGroup}}{{end}}" placeholder="—" style="width: 110px;" list="copy-groups">
+              <input form="accounts-form" type="text" name="accounts.{{$a.ID}}.copy_group" aria-label="Copy group, {{$a.Name}}" value="{{if $a.CopyGroup}}{{derefStr $a.CopyGroup}}{{end}}" placeholder="—" style="width: 110px;" list="copy-groups">
             </div>
             <details class="reassign">
               <summary>Manage…</summary>
@@ -276,11 +276,11 @@
           </td>
           <td>
             <span class="tv">{{$a.Name}}</span>
-            <input class="te" form="accounts-form" type="text" name="accounts.{{$a.ID}}.name" value="{{$a.Name}}" required style="width: 100%;">
+            <input class="te" form="accounts-form" type="text" name="accounts.{{$a.ID}}.name" aria-label="Name, {{$a.Name}}" value="{{$a.Name}}" required style="width: 100%;">
           </td>
           <td>
             <span class="tv">{{if $a.Firm}}{{derefStr $a.Firm}}{{else}}<span class="muted">—</span>{{end}}</span>
-            <select class="te" form="accounts-form" name="accounts.{{$a.ID}}.firm">
+            <select class="te" form="accounts-form" name="accounts.{{$a.ID}}.firm" aria-label="Firm, {{$a.Name}}">
               {{range $.FirmOptions}}
                 <option value="{{.}}" {{if and $a.Firm (eq . (derefStr $a.Firm))}}selected{{end}}{{if and (not $a.Firm) (eq . "")}}selected{{end}}>{{if eq . ""}}—{{else}}{{.}}{{end}}</option>
               {{end}}
@@ -288,7 +288,7 @@
           </td>
           <td>
             <span class="tv">{{if $a.Type}}{{range $.TypeOptions}}{{if eq .Value (derefStr $a.Type)}}{{.Label}}{{end}}{{end}}{{else}}<span class="muted">—</span>{{end}}</span>
-            <select class="te" form="accounts-form" name="accounts.{{$a.ID}}.type">
+            <select class="te" form="accounts-form" name="accounts.{{$a.ID}}.type" aria-label="Type, {{$a.Name}}">
               <option value="" {{if not $a.Type}}selected{{end}}>—</option>
               {{range $.TypeOptions}}
                 <option value="{{.Value}}" {{if and $a.Type (eq .Value (derefStr $a.Type))}}selected{{end}}>{{.Label}}</option>
@@ -297,13 +297,13 @@
           </td>
           <td>
             <span class="tv">{{$a.Currency}}</span>
-            <input class="te" form="accounts-form" type="text" name="accounts.{{$a.ID}}.currency" value="{{$a.Currency}}" style="width: 64px;">
+            <input class="te" form="accounts-form" type="text" name="accounts.{{$a.ID}}.currency" aria-label="Currency, {{$a.Name}}" value="{{$a.Currency}}" style="width: 64px;">
           </td>
           {{template "balance_cell" (dict "Account" $a "Balance" (index $.Balances $a.ID) "Today" $.Today "Currency" $a.Currency)}}
           <td>{{with index $.LastFill $a.ID}}{{ltime . "date"}}{{else}}<span class="muted">—</span>{{end}}</td>
           <td style="text-align: center;">
             <span class="tv">{{if eq $a.Active 1}}✓{{else}}<span class="muted">—</span>{{end}}</span>
-            <input class="te" form="accounts-form" type="checkbox" name="accounts.{{$a.ID}}.active" {{if eq $a.Active 1}}checked{{end}}>
+            <input class="te" form="accounts-form" type="checkbox" name="accounts.{{$a.ID}}.active" aria-label="Active, {{$a.Name}}" {{if eq $a.Active 1}}checked{{end}}>
           </td>
           <td>{{if eq $a.NeedsSetup 1}}{{if and $a.Firm $a.Type}}
             {{/* One click acknowledges the auto-created account; Save in Edit mode does the same. */}}
@@ -337,7 +337,7 @@
   /* Sticky bottom save bar, only visible when dirty. */
   /* Reassign disclosure inside cell */
   details.reassign { margin-top: 6px; }
-  details.reassign > summary { cursor: pointer; user-select: none; font-size: 11px; color: var(--accent); list-style: none; }
+  details.reassign > summary { cursor: pointer; user-select: none; font-size: 11px; color: var(--accent-text); list-style: none; }
   details.reassign > summary::-webkit-details-marker { display: none; }
   details.reassign[open] > summary { color: var(--fg-muted); }
   /* When an account has no anchor yet, surface the "Set balance" link more
@@ -345,7 +345,7 @@
   details.reassign.needs-anchor > summary {
     font-size: 13px;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-text);
     margin-top: 4px;
   }
   details.reassign.needs-anchor > summary:hover { text-decoration: underline; }
@@ -356,7 +356,7 @@
      tinted and edged so it reads as "new, look at me" until Confirm or Save. */
   tr.account-row--confirm td { background: var(--warn-soft); }
   tr.account-row--confirm td:first-child { box-shadow: inset 3px 0 var(--warn); }
-  tr.account-row--confirm .account-confirm { background: var(--warn); border-color: var(--warn); color: #fff; }
+  tr.account-row--confirm .account-confirm { background: var(--warn-text); border-color: var(--warn-text); color: var(--on-warn); }
 
   /* Retired rows are slightly dimmed so a retired account is visually
      distinct without disappearing (.pill.retired-pill itself lives in app.css). */

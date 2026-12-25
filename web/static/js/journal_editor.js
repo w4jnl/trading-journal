@@ -461,6 +461,12 @@
   // box can clip or overlap it.
   function mountDropdown(button, box) {
     document.body.appendChild(box);
+    // Every way a menu closes goes through box.remove(): tell the button.
+    button.setAttribute("aria-expanded", "true");
+    box.remove = function () {
+      button.setAttribute("aria-expanded", "false");
+      Element.prototype.remove.call(box);
+    };
     positionDropdown(button, box);
     box.scrollTop = 0;
     // Reposition on scroll / resize while open (the box is position:fixed,

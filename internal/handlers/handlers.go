@@ -15,6 +15,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -437,7 +438,14 @@ func (h *Handlers) funcMap() template.FuncMap {
 			return *s
 		},
 		// importNote: the import log's message, read for people (import_message.go).
-		"importNote": humanizeImportMessage,
+		"importNote":    humanizeImportMessage,
+		"importProblem": func(s string) importNote { return humanizeImportMessage(&s) },
+		"baseName": func(p *string) string {
+			if p == nil {
+				return ""
+			}
+			return filepath.Base(*p)
+		},
 		// exitEfficiency: realized over MFE (internal/excursion), nil until
 		// the trade is closed and measured or when it never went its way.
 		"exitEfficiency": func(direction string, entry float64, exit, mfe *float64) *float64 {

@@ -11,14 +11,14 @@
 <div id="trade-sheet-backdrop" data-trade-sheet aria-hidden="true">
   <aside class="trade-sheet" role="dialog" aria-modal="true" aria-labelledby="trade-sheet-title" tabindex="-1">
     <div class="trade-sheet__header">
-      <span id="trade-sheet-title" class="num" style="font-weight:600;">Trade</span>
+      <h2 id="trade-sheet-title" class="num trade-sheet__title">Trade</h2>
       <span class="trade-sheet__keyhint">
         <kbd>j</kbd>/<kbd>k</kbd> next · <kbd>g</kbd>/<kbd>n</kbd>/<kbd>b</kbd> tag · <kbd>e</kbd> note · <kbd>esc</kbd>
       </span>
       <div class="trade-sheet__nav">
         <button type="button" class="btn btn--secondary btn--sm" data-trade-sheet-back hidden title="Back to where you came from (Esc)">‹ Back</button>
-        <button type="button" class="btn btn--secondary btn--sm" data-trade-sheet-prev title="Previous trade (k)">‹</button>
-        <button type="button" class="btn btn--secondary btn--sm" data-trade-sheet-next title="Next trade (j)">›</button>
+        <button type="button" class="btn btn--secondary btn--sm" data-trade-sheet-prev title="Previous trade (k)" aria-label="Previous trade">‹</button>
+        <button type="button" class="btn btn--secondary btn--sm" data-trade-sheet-next title="Next trade (j)" aria-label="Next trade">›</button>
         <button type="button" class="trade-sheet__close" data-trade-sheet-close aria-label="Close (Esc)">×</button>
       </div>
     </div>

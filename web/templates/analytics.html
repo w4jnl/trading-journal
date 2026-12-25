@@ -53,7 +53,7 @@
     margin-top: auto;
     font-size: 12px;
     align-self: flex-start;
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   /* Hero / supporting KPI rows replace the old equal-weight 6-tile grid. */
@@ -97,8 +97,8 @@
   /* Clickable breakdown rows: the symbol/direction tables drill into /trades
      with the matching filter. Arrow appears on hover for affordance. */
   .bucket-key { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
-  .bucket-key:hover { color: var(--accent); }
-  .bucket-key .bucket-arrow { opacity: 0; transition: opacity var(--t-fast); color: var(--accent); }
+  .bucket-key:hover { color: var(--accent-text); }
+  .bucket-key .bucket-arrow { opacity: 0; transition: opacity var(--t-fast); color: var(--accent-text); }
   .bucket-key:hover .bucket-arrow { opacity: 1; }
 
   .bar-row { display: grid; grid-template-columns: 120px 1fr 40px; gap: 8px; align-items: center; padding: 4px 0; font-size: 12px; }

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -64,9 +65,9 @@ type uploadResult struct {
 func (h *Handlers) ImportUpload(w http.ResponseWriter, r *http.Request) {
 	// Cap the request body. CSVs are text; even a year of fills per file
 	// sits well under this. Bumped for the multi-file case.
-	const maxImportBytes = 256 * 1024 * 1024
+	const maxImportBytes = 64 << 20
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportBytes)
-	if err := r.ParseMultipartForm(64 << 20); err != nil {
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
 		http.Error(w, "bad multipart form: "+err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -165,6 +166,10 @@ func (h *Handlers) ImportAssign(w http.ResponseWriter, r *http.Request) {
 	staged := r.FormValue("staged_path")
 	if !h.stagedPathSafe(staged, auth.MustUser(ctx).ID) {
 		http.Error(w, "invalid staged_path", http.StatusBadRequest)
+		return
+	}
+	if _, err := os.Stat(staged); errors.Is(err, os.ErrNotExist) {
+		http.Error(w, "this file was imported already; see Recent imports below", http.StatusConflict)
 		return
 	}
 
