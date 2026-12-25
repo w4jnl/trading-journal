@@ -278,6 +278,18 @@
                 }
               }
             }
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "trades",
+              "sets"
+            ],
+            "description": "What the counts count: trades, or decisions with a copy set as one."
+          },
+          "trades": {
+            "type": "integer",
+            "description": "Trades behind the numbers, whatever the unit."
           }
         }
       },
@@ -340,9 +352,11 @@
             "format": "date-time"
           },
           "archivedAt": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time",
-            "nullable": true,
             "description": "Set once the trader retired the strategy (the list shows active ones only)."
           }
         }
@@ -895,6 +909,12 @@
                 }
               }
             }
+          },
+          "decisionWins": {
+            "type": "integer"
+          },
+          "decisionLosses": {
+            "type": "integer"
           }
         }
       },
@@ -1135,6 +1155,13 @@
               "null"
             ]
           },
+          "tickSize": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The instrument's price step, for formatting prices; null on a stub instrument."
+          },
           "entryTime": {
             "type": "string",
             "format": "date-time"
@@ -1178,6 +1205,13 @@
               "null"
             ],
             "description": "Money at risk per the plan (account currency), derived from the stop via the instrument tick value or typed directly."
+          },
+          "plannedTarget": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The planned target price; null without one."
           },
           "r": {
             "type": [
@@ -1299,6 +1333,13 @@
               "null"
             ]
           },
+          "tickSize": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The instrument's price step, for formatting prices; null on a stub instrument."
+          },
           "entryTime": {
             "type": "string",
             "format": "date-time"
@@ -1341,6 +1382,13 @@
               "null"
             ],
             "description": "Money at risk per the plan (account currency), derived from the stop via the instrument tick value or typed directly."
+          },
+          "plannedTarget": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The planned target price; null without one."
           },
           "r": {
             "type": [
@@ -1630,8 +1678,10 @@
             "type": "number"
           },
           "rewardRisk": {
-            "type": "number",
-            "nullable": true
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "cycleFills": {
             "type": "array",
@@ -1809,14 +1859,25 @@
         "properties": {
           "style": {
             "type": "string",
-            "enum": ["scalper", "daytrader", "swing"]
+            "enum": [
+              "scalper",
+              "daytrader",
+              "swing"
+            ]
           },
           "focus": {
             "type": "array",
             "description": "The evidence families the trader weighs most, in order",
             "items": {
               "type": "string",
-              "enum": ["levels", "session", "volume", "gamma", "coach", "playbooks"]
+              "enum": [
+                "levels",
+                "session",
+                "volume",
+                "gamma",
+                "coach",
+                "playbooks"
+              ]
             }
           },
           "markets": {
@@ -1917,24 +1978,31 @@
             "description": "Markdown; images as /api/v1/attachments/{id}"
           },
           "tag": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "good",
               "neutral",
-              "bad"
-            ],
-            "nullable": true
+              "bad",
+              null
+            ]
           },
           "mood": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
             "maximum": 5,
-            "nullable": true,
             "description": "Day entries only"
           },
           "strategyId": {
-            "type": "integer",
-            "nullable": true
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "mistakes": {
             "type": "array",
@@ -1969,6 +2037,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "description": {
             "type": "string"
           }
         }
@@ -2062,12 +2133,16 @@
             "type": "string"
           },
           "firm": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "type": {
-            "type": "string",
-            "nullable": true,
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "live, prop_live, prop_funded, prop_eval, paper"
           },
           "typeLabel": {
@@ -2089,19 +2164,29 @@
             "type": "boolean"
           },
           "copyGroup": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "importSource": {
             "type": "string"
           },
           "balance": {
-            "$ref": "#/components/schemas/AccountBalance",
-            "nullable": true
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountBalance"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "dayNet": {
-            "type": "number",
-            "nullable": true
+            "type": [
+              "number",
+              "null"
+            ]
           }
         }
       },
@@ -2130,19 +2215,25 @@
             "type": "number"
           },
           "maxDrawdownPeakAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "maxDrawdownTroughAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "maxDrawdownRecoverAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "maxDrawdownDays": {
             "type": "integer"
@@ -2154,9 +2245,11 @@
             "type": "boolean"
           },
           "peakAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -2244,8 +2337,10 @@
             "type": "string"
           },
           "lesson": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "href": {
             "type": "string",
@@ -2260,14 +2355,18 @@
             "format": "date-time"
           },
           "deliveredAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "seenAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -2341,26 +2440,42 @@
             "type": "object",
             "properties": {
               "plan": {
-                "$ref": "#/components/schemas/DayPlan",
-                "nullable": true
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DayPlan"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "outcome": {
-                "$ref": "#/components/schemas/PlanOutcome",
-                "nullable": true
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PlanOutcome"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "tradesUsed": {
                 "type": "integer"
               },
               "maxTrades": {
-                "type": "integer",
-                "nullable": true
+                "type": [
+                  "integer",
+                  "null"
+                ]
               },
               "lossUsed": {
                 "type": "number"
               },
               "maxLoss": {
-                "type": "number",
-                "nullable": true
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "worstAccount": {
                 "type": "string"
@@ -2406,13 +2521,17 @@
             }
           },
           "lastFillAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "lastTrade": {
-            "type": "object",
-            "nullable": true,
+            "type": [
+              "object",
+              "null"
+            ],
             "properties": {
               "id": {
                 "type": "integer"
@@ -2475,9 +2594,11 @@
                 "type": "boolean"
               },
               "peakAt": {
-                "type": "string",
-                "format": "date-time",
-                "nullable": true
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
               }
             }
           }
@@ -2686,12 +2807,16 @@
                 "type": "number"
               },
               "target2": {
-                "type": "number",
-                "nullable": true
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "scaleOut": {
-                "type": "number",
-                "nullable": true
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "trail": {
                 "type": "string"
@@ -2706,16 +2831,22 @@
                 "type": "string"
               },
               "risk": {
-                "type": "number",
-                "nullable": true
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "r1": {
-                "type": "number",
-                "nullable": true
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "r2": {
-                "type": "number",
-                "nullable": true
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "entry": {
                 "type": "number"
@@ -2758,15 +2889,19 @@
             "type": "string"
           },
           "maxTrades": {
-            "type": "integer",
-            "nullable": true
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "stopTime": {
             "type": "string"
           },
           "maxLoss": {
-            "type": "number",
-            "nullable": true
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "levels": {
             "type": "string"
@@ -3671,6 +3806,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "A filter value the server does not know; the message names it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -4426,6 +4571,23 @@
                           },
                           "days": {
                             "type": "integer"
+                          },
+                          "label": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string"
+                              },
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            }
                           }
                         }
                       }
@@ -4843,6 +5005,29 @@
                 "desc"
               ]
             }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "acc:7"
+            },
+            "description": "acc:<id> or type:<slug>; repeatable."
+          },
+          {
+            "name": "horizon",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "scalp",
+                "intraday",
+                "swing",
+                "long-term"
+              ]
+            },
+            "description": "By how long the trade was on."
           }
         ],
         "responses": {
@@ -4873,10 +5058,30 @@
                         },
                         "total": {
                           "type": "integer"
+                        },
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "offset": {
+                          "type": "integer"
+                        },
+                        "count": {
+                          "type": "integer",
+                          "description": "Rows on this page."
                         }
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter value the server does not know; the message names it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -5875,8 +6080,10 @@
                 "type": "object",
                 "properties": {
                   "startToken": {
-                    "type": "string",
-                    "nullable": true
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "activities": {
                     "type": "array",

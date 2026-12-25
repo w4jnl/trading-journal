@@ -26,6 +26,9 @@ built against it carries the same marketing version.
 - `/mcp` refuses oversized requests, the MotiveWave listener warns when it is reachable without a password, and with `server.external_url` set the cross-site check goes by that address alone.
 - `config.example.yaml` no longer creates a journal for everyone the single sign-on lets through (`auto_provision: false`, the documented default). `ai.base_url` has no default any more: with `ai.enabled: true` it must be set.
 - The Docker image has a healthcheck (`trading-journal healthcheck`), releases carry build provenance, and `make build` stamps the version.
+- API and MCP: a filter value or date the server does not know is refused with a message that names it. The trades and journal lists used to drop it and answer with the whole log, so an assistant with a typo reviewed the wrong trades.
+- API and MCP: every trade carries its planned target and the instrument's tick size. The MCP journal list can be read past its first page (`offset`) and understands today, yesterday and last. The tools say which id they need, and take `tradeId`, `entryId` or `strategyId` where they used to know only `id`.
+- API numbers are rounded to cents, so no more `-58.000000000007276` in an assistant's review. The OpenAPI document matches what the server sends, nulls included, and a test keeps it so.
 
 ## 2.30.1, 2026-12-13
 

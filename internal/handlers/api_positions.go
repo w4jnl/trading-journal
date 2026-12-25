@@ -82,8 +82,8 @@ type apiCycleFill struct {
 func apiPositionFrom(v positionView) apiPosition {
 	p := apiPosition{
 		AccountID: v.AccountID, Account: v.AccountName, Firm: v.Firm, Symbol: v.Symbol, SymbolRoot: v.SymbolRoot,
-		Direction: v.Direction, Qty: v.Qty, AvgEntry: v.AvgEntry, Fills: v.Fills,
-		LastPrice: v.LastPrice, LastAt: v.LastAt, PriceSource: v.PriceSource, Unrealized: v.Unrealized,
+		Direction: v.Direction, Qty: v.Qty, AvgEntry: roundPtr(v.AvgEntry, roundPrice), Fills: v.Fills,
+		LastPrice: v.LastPrice, LastAt: v.LastAt, PriceSource: v.PriceSource, Unrealized: roundPtr(v.Unrealized, roundMoney),
 		Stop: v.Stop, Risk: v.Risk, Target: v.Target, Thesis: v.Thesis, PlanSource: v.PlanSource, SetPlan: v.SetPlan,
 		TicksToStop: v.TicksToStop, BeyondStop: v.BeyondStop, Stale: v.Stale,
 		SetLegs: []int64{},

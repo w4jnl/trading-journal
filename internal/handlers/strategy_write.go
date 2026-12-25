@@ -469,13 +469,13 @@ func (h *Handlers) mcpCreateStrategy(ctx context.Context, req mcpgo.CallToolRequ
 }
 
 func (h *Handlers) mcpUpdateStrategy(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
-	id, err := req.RequireInt("id")
+	id, err := mcpID(req, "id", "strategyId", "a strategy id, from list_strategies")
 	if err != nil {
-		return mcpgo.NewToolResultError("id is required"), nil
+		return mcpgo.NewToolResultError(err.Error()), nil
 	}
 	in, err := mcpStrategyInput(req)
 	if err != nil {
 		return mcpStrategyResult(apiStrategyWritten{}, err)
 	}
-	return mcpStrategyResult(h.updateStrategy(ctx, userID(ctx), int64(id), in))
+	return mcpStrategyResult(h.updateStrategy(ctx, userID(ctx), id, in))
 }

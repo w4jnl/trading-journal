@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -40,6 +41,10 @@ func (h *Handlers) apiTradesForEntry(ctx context.Context, e models.JournalEntry,
 // APIJournalList: GET /api/v1/journal  (filters via parseJournalFilters + paging)
 func (h *Handlers) APIJournalList(w http.ResponseWriter, r *http.Request) {
 	tz := h.localTZ()
+	if err := checkJournalQuery(r, tz); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	filters := parseJournalFilters(r, tz)
 	limit := apiQueryInt(r, "limit", 50, 1, 200)
 	offset := apiQueryInt(r, "offset", 0, 0, 1_000_000)
@@ -400,7 +405,12 @@ func (h *Handlers) APIPrepareDay(w http.ResponseWriter, r *http.Request) {
 		Date string `json:"date"`
 	}
 	if r.Body != nil {
-		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body)
+		// No body means the default day; a broken one must not, or the caller
+		// gets another day than the one they asked for.
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			writeJSONError(w, http.StatusBadRequest, "bad JSON body; expected {\"date\": \"YYYY-MM-DD\"} or none")
+			return
+		}
 	}
 	resp, err := h.prepareDayEntries(r.Context(), body.Date)
 	if err != nil {
