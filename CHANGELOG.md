@@ -42,6 +42,22 @@ built against it carries the same marketing version.
 - After an import the card says what to do next: confirm the new accounts, fill in the ticks of new instruments. Failures and the import log read as sentences. A ref that is taken, a file sent twice and a day that has not started say so too.
 - The review language can be set when the in-app AI is off, because assistants connected over MCP use it.
 
+### App
+
+- Signing out now tells the journal to stop sending notifications to this phone.
+- "Hide amounts until unlocked" now also covers notifications: the money in their text is masked, and the expanded card hides its numbers.
+- Numbers grow with the text size set on the phone, and rows rearrange to fit.
+- Trade prices show the right decimals for each instrument, and a trade's planned target shows beside its stop and risk.
+- Money looks the same everywhere, as in the web app: 36871.95, not 36.871,95.
+- Opening the app no longer claims the journal is out of reach while it is still connecting.
+- A burst of fills is one refresh instead of many, which saves battery and data.
+- The note, plan and balance editors ask before throwing away what you typed.
+- The stop time in the day plan is picked from a clock.
+- Cancelling Face ID leaves you at the Unlock button instead of asking again at once, and a pairing link opened while the app is locked waits for the unlock.
+- The expanded notification no longer cuts off its title or shows Seen and Open twice.
+- Accounts can be read offline without having opened them first, and an account that is not set up says where to confirm it.
+- Pull down to refresh on every detail screen, larger buttons, and a light tap when a save, Seen or Accept went through.
+
 ## 2.30.1, 2026-12-13
 
 ### Server
