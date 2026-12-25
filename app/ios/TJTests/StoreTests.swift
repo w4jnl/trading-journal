@@ -127,20 +127,86 @@ final class FakeTransport: URLProtocol {
     override func stopLoading() {}
 }
 
+/// What the transport was asked, for a test to look back at.
+final class RequestLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lines: [String] = []
+
+    func add(_ r: URLRequest) {
+        let line = "\(r.httpMethod ?? "") \(r.url?.path() ?? "") \(r.value(forHTTPHeaderField: "Authorization") ?? "")"
+        lock.withLock { lines.append(line) }
+    }
+
+    /// The requests to one path of the API ("/today").
+    func count(_ path: String) -> Int { lock.withLock { lines.filter { $0.split(separator: " ")[1] == "/api/v1" + path }.count } }
+    func has(_ line: String) -> Bool { lock.withLock { lines.contains(line) } }
+}
+
+/// Waits that are over when the test says so.
+actor Waits {
+    private(set) var asked: [Duration] = []
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func pause(_ d: Duration) async {
+        asked.append(d)
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    var count: Int { waiting.count }
+
+    func end() {
+        let w = waiting
+        waiting = []
+        for c in w { c.resume() }
+    }
+}
+
 @MainActor
 @Suite(.serialized) // one transport
 struct ClientStoreTests {
     /// A client on a test pairing and a store of its own; the settings are put back after.
-    private func client(_ body: (Client) async throws -> Void) async throws {
+    private func client(waits: Waits? = nil, _ body: (Client) async throws -> Void) async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "tj-client-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: root) }
         let s = Settings()
-        let url = s.serverURL, key = s.apiKey
-        defer { s.serverURL = url; s.apiKey = key }
+        let url = s.serverURL, key = s.apiKey, registered = s.registered, user = s.user
+        defer { s.serverURL = url; s.apiKey = key; s.registered = registered; s.user = user }
         s.serverURL = "http://journal.test"
         s.apiKey = "tj_test"
         FakeTransport.requests = 0
-        try await body(Client(settings: s, storeRoot: root, protocolClasses: [FakeTransport.self]))
+        let c: Client
+        if let waits {
+            c = Client(settings: s, storeRoot: root, protocolClasses: [FakeTransport.self], pause: { await waits.pause($0) })
+        } else {
+            c = Client(settings: s, storeRoot: root, protocolClasses: [FakeTransport.self])
+        }
+        defer { c.stop() } // no warm-up of this one counts in the next
+        try await body(c)
+        await waits?.end()
+    }
+
+    /// Lets the client's tasks run until something holds; the limit only ends a test that failed.
+    private func until(_ what: Comment, _ done: () async -> Bool) async {
+        for _ in 0..<2000 {
+            if await done() { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record(what)
+    }
+
+    /// Answers each path with its captured fixture; 404 for the rest.
+    private func fixtures(_ log: RequestLog) throws -> @Sendable (URLRequest) -> Result<(Int, Data), URLError> {
+        var answers: [String: Data] = [:]
+        for (path, name) in [("/today", "today"), ("/trades", "trades"), ("/journal", "journal"), ("/accounts", "accounts"), ("/equity", "equity"),
+                             ("/nudges", "nudges"), ("/stats/daily", "stats_daily"), ("/journal/labels", "journal_labels"), ("/strategies", "strategies"), ("/digest", "digest")] {
+            answers["/api/v1" + path] = try Fixtures.data(name)
+        }
+        let kept = answers
+        return { r in
+            log.add(r)
+            if let d = kept[r.url?.path() ?? ""] { return .success((200, d)) }
+            return .success((404, Data(#"{"error":"no such thing"}"#.utf8)))
+        }
     }
 
     @Test func aLiveAnswerIsKeptAndStandsInWhenTheJournalIsOutOfReach() async throws {
@@ -209,5 +275,144 @@ struct ClientStoreTests {
             let after = await c.storedBytes()
             #expect(after == 0)
         }
+    }
+
+    // MARK: signing out
+
+    @Test func signingOutForgetsThePhoneOnTheServer() async throws {
+        try await client { c in
+            let log = RequestLog()
+            FakeTransport.handler = { r in log.add(r); return .success((200, Data("{}".utf8))) }
+            c.settings.registered = "http://journal.test|aaaa1111"
+            c.signOut()
+            #expect(!c.settings.isPaired && c.settings.registered == nil && c.connection == .off, "the phone is signed out before the server answers")
+            await c.forgetting?.value
+            #expect(log.has("DELETE /api/v1/devices/aaaa1111 Bearer tj_test"), "with the key and the token it had")
+        }
+    }
+
+    @Test func signingOutDoesNotWaitForAServerOutOfReach() async throws {
+        try await client { c in
+            FakeTransport.handler = { _ in .failure(URLError(.cannotConnectToHost)) }
+            c.settings.registered = "http://journal.test|aaaa1111"
+            c.signOut()
+            #expect(!c.settings.isPaired && c.settings.registered == nil && c.today == nil)
+            await c.forgetting?.value
+            #expect(!c.settings.isPaired)
+        }
+    }
+
+    @Test func signingOutUnregisteredAsksNothing() async throws {
+        try await client { c in
+            let log = RequestLog()
+            FakeTransport.handler = { r in log.add(r); return .success((200, Data("{}".utf8))) }
+            c.settings.registered = "http://other.test|aaaa1111"
+            c.signOut()
+            #expect(c.forgetting == nil && log.count("/devices/aaaa1111") == 0, "another server's token is not ours to forget")
+        }
+    }
+
+    // MARK: following the server's version
+
+    @Test func aRunOfVersionsIsOneAnnouncementAndOneFetch() async throws {
+        let waits = Waits()
+        try await client(waits: waits) { c in
+            let log = RequestLog()
+            FakeTransport.handler = try fixtures(log)
+            for v in 90_001...90_004 { c.heard(v) }
+            #expect(c.version == 90_004 && c.published == 0, "heard at once, announced later")
+            await until("the run never waited") { await waits.count == 4 }
+            #expect(log.count("/today") == 0)
+            await waits.end() // three were given up when the next event came
+            await until("never announced") { c.published == 90_004 }
+            await until("Today was not fetched") { log.count("/today") == 1 && c.today != nil }
+            c.heard(90_004)
+            let asked = await waits.count
+            #expect(asked == 0 && c.published == 90_004, "the same version is no news")
+            #expect(log.count("/today") == 1)
+        }
+    }
+
+    @Test func aVersionDuringTheFetchLeadsToAnother() async throws {
+        let waits = Waits()
+        try await client(waits: waits) { c in
+            let log = RequestLog()
+            let answer = try fixtures(log)
+            let held = DispatchSemaphore(value: 0)
+            FakeTransport.handler = { r in
+                if r.url?.path() == "/api/v1/today", log.count("/today") == 0 { // the first fetch hangs until the test lets it go
+                    let a = answer(r)
+                    _ = held.wait(timeout: .now() + 20)
+                    return a
+                }
+                return answer(r)
+            }
+            c.heard(90_001)
+            await until("the run never waited") { await waits.count == 1 }
+            await waits.end()
+            await until("the first fetch never went out") { log.count("/today") == 1 }
+            c.heard(90_002)
+            await until("the second run never waited") { await waits.count == 1 }
+            await waits.end()
+            await until("never announced") { c.published == 90_002 }
+            #expect(log.count("/today") == 1, "one fetch at a time")
+            held.signal()
+            await until("the change during the fetch was lost") { log.count("/today") == 2 }
+        }
+    }
+
+    @Test func aVersionTheAppLeftOnIsAnnouncedOnItsReturn() async throws {
+        let waits = Waits()
+        try await client(waits: waits) { c in
+            FakeTransport.handler = try fixtures(RequestLog())
+            c.heard(90_001)
+            await until("the run never waited") { await waits.count == 1 }
+            c.stop()
+            await waits.end()
+            #expect(c.version == 90_001 && c.published == 0)
+            c.heard(90_001) // the stream says its version again when it opens
+            await until("the run never waited") { await waits.count == 1 }
+            await waits.end()
+            await until("the change was lost") { c.published == 90_001 }
+        }
+    }
+
+    @Test func startingTwiceConnectsOnce() async throws {
+        let waits = Waits() // the backoff after the fake stream ends
+        try await client(waits: waits) { c in
+            let log = RequestLog()
+            FakeTransport.handler = try fixtures(log)
+            c.start() // the root view appears
+            c.start() // the scene becomes active
+            await until("never connected") { log.count("/events") >= 1 && log.count("/today") >= 1 && c.today != nil }
+            #expect(log.count("/events") == 1 && log.count("/today") == 1)
+        }
+    }
+
+    @Test func aRequestTheAppGaveUpOnIsNoLossOfReach() {
+        #expect(!Client.isReachability(URLError(.cancelled)) && Client.isCancelled(URLError(.cancelled)))
+        #expect(Client.isReachability(URLError(.timedOut)) && !Client.isCancelled(URLError(.timedOut)))
+        #expect(Client.isCancelled(CancellationError()))
+    }
+
+    // MARK: the warm-up
+
+    @Test func theAccountsTabFindsWhatTheWarmUpKept() async throws {
+        let waits = Waits()
+        try await client(waits: waits) { c in
+            let log = RequestLog()
+            FakeTransport.handler = try fixtures(log)
+            await c.refreshToday()
+            await until("the warm-up never ran") { log.count("/digest") == 1 } // after the accounts and the equity
+            FakeTransport.handler = { _ in .failure(URLError(.notConnectedToInternet)) }
+            let accounts = try await c.accounts()
+            let equity = try await c.equity()
+            #expect(accounts.isStale && !accounts.value.isEmpty && equity.isStale)
+        }
+    }
+
+    @Test func theLastPageOfNotesOffersNoMore() {
+        let f = Client.JournalFilter()
+        #expect(f.mayHaveMore(after: 50) && !f.mayHaveMore(after: 49) && !f.mayHaveMore(after: 0))
     }
 }

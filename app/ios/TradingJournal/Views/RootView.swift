@@ -8,14 +8,15 @@ import SwiftUI
 struct RootView: View {
     @Environment(Client.self) private var client
     @Environment(Settings.self) private var settings
+    @Environment(LockGate.self) private var lock
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var tab: Route.Tab = .today
     @State private var paths: [Route.Tab: [Route]] = [:]
     @State private var pairing: Route?
-    /// The iPad's third column: what the trades or journal list selected.
-    @State private var selected: Route?
+    /// The iPad's third column: what the trades and the journal list selected, each its own.
+    @State private var selected: [Route.Tab: Route] = [:]
     /// What the detail column pushed on top of the selection; a new selection starts clean.
-    @State private var detailPath: [Route] = []
+    @State private var detailPaths: [Route.Tab: [Route]] = [:]
 
     /// An iPad with the width for columns; a phone keeps its tabs in landscape too.
     private var wide: Bool { sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad }
@@ -29,14 +30,14 @@ struct RootView: View {
                 } content: {
                     NavigationStack(path: binding(tab)) {
                         Group {
-                            if tab == .trades { TradesView(selection: $selected) } else { JournalView(selection: $selected) }
+                            if tab == .trades { TradesView(selection: selection(.trades)) } else { JournalView(selection: selection(.journal)) }
                         }
                         .navigationDestination(for: Route.self) { destination($0) }
                     }
                 } detail: {
-                    NavigationStack(path: Binding(get: { detailPath }, set: { detailPath = Self.deduplicated($0, was: detailPath) })) {
-                        if let selected {
-                            destination(selected).navigationDestination(for: Route.self) { destination($0) }
+                    NavigationStack(path: Binding(get: { detailPaths[tab] ?? [] }, set: { detailPaths[tab] = Self.deduplicated($0, was: detailPaths[tab] ?? []) })) {
+                        if let route = selected[tab] {
+                            destination(route).id(route).navigationDestination(for: Route.self) { destination($0) }
                         } else {
                             ContentUnavailableView(tab == .trades ? "Pick a trade" : "Pick a note", systemImage: tab.symbol)
                         }
@@ -59,6 +60,7 @@ struct RootView: View {
             }
         }
         .tint(Brand.accent)
+        .sensoryFeedback(.impact(weight: .light), trigger: client.confirmations)
         .fullScreenCover(item: $pairing) { route in
             PairView(prefill: route)
         }
@@ -72,14 +74,16 @@ struct RootView: View {
             }
         }
         .onOpenURL { url in
-            if let r = Route.parse(url) { client.pendingRoute = r }
+            if lock.admits(url) { follow(url) }
+        }
+        .onChange(of: lock.isOpen) { _, open in
+            if open, let url = lock.takePending() { follow(url) }
         }
         .onChange(of: client.pendingRoute) { _, r in
             guard let r else { return }
             client.pendingRoute = nil
             open(r)
         }
-        .onChange(of: selected) { _, _ in detailPath = [] }
         .onChange(of: client.connection) { _, c in
             if c == .unauthorized, pairing == nil { pairing = .pair(server: settings.serverURL, code: nil) }
         }
@@ -116,6 +120,20 @@ struct RootView: View {
         return Array(old[...i])
     }
 
+    /// What a list on the iPad selected; another one starts the detail column clean.
+    private func selection(_ t: Route.Tab) -> Binding<Route?> {
+        Binding(get: { selected[t] }, set: { select($0, in: t) })
+    }
+
+    private func select(_ r: Route?, in t: Route.Tab) {
+        if selected[t] != r { detailPaths[t] = [] }
+        selected[t] = r
+    }
+
+    private func follow(_ url: URL) {
+        if let r = Route.parse(url) { client.pendingRoute = r }
+    }
+
     private func open(_ r: Route) {
         if case .pair = r {
             pairing = r
@@ -127,7 +145,7 @@ struct RootView: View {
         case .today, .settings: paths[r.tab] = []
         case .trade where wide, .journal where wide:
             paths[r.tab] = []
-            selected = r
+            select(r, in: r.tab)
         default: paths[r.tab] = [r]
         }
     }
@@ -156,7 +174,11 @@ struct RootView: View {
         case .nudges: NudgesView()
         case .plan: PlanView()
         case .accounts: AccountsView()
+        case .account(let id): AccountDetailView(accountId: id)
+        case .accountTrades(let id): TradesView(initial: .init(accountId: id))
         case .settings: SettingsView(pair: { pairing = .pair(server: settings.serverURL, code: nil) })
+        case .notificationSettings: NotificationSettingsView()
+        case .licences: LicencesView()
         case .digest(let w): DigestView(week: w)
         case .pair: EmptyView()
         }

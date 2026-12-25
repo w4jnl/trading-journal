@@ -65,7 +65,8 @@ final class ScreensTests: XCTestCase {
                 let pattern = tab == "Trades" ? "^[0-9]{2}:[0-9]{2}$" : "^[A-Z][a-z]{2}, [0-9]{1,2} [A-Z][a-z]{2}$" // a fill time; a day label
                 let anchor = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", pattern)).firstMatch
                 if anchor.waitForExistence(timeout: 5) {
-                    anchor.coordinate(withNormalizedOffset: CGVector(dx: tab == "Trades" ? 5.5 : 1.8, dy: 0.5)).tap()
+                    // a fixed distance: a multiple of the text's width leaves the screen at a large text size
+                    anchor.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: tab == "Trades" ? 200 : 135, dy: 0)).tap()
                     sleep(2)
                     if UIDevice.current.userInterfaceIdiom == .phone {
                         XCTAssertTrue(app.navigationBars.buttons[tab].waitForExistence(timeout: 5), "\(tab): the row did not open")

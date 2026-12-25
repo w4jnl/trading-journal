@@ -516,6 +516,7 @@ struct TradeRow: Codable, Sendable, Hashable, Identifiable {
     var firm: String?
     var symbol: String
     var symbolRoot: String
+    var tickSize: Double? // null for a symbol not set up, absent from an older server
     var direction: Direction
     var qty: Double
     var entryPrice: Double
@@ -527,6 +528,7 @@ struct TradeRow: Codable, Sendable, Hashable, Identifiable {
     var netPnl: Double?
     var plannedStop: Double?
     var plannedRisk: Double?
+    var plannedTarget: Double? // absent from an older server
     var r: Double?
     var mae: Double?
     var mfe: Double?
@@ -575,6 +577,7 @@ struct TradeDetail: Codable, Sendable, Hashable {
     var firm: String?
     var symbol: String
     var symbolRoot: String
+    var tickSize: Double? // null for a symbol not set up, absent from an older server
     var direction: Direction
     var qty: Double
     var entryPrice: Double
@@ -586,6 +589,7 @@ struct TradeDetail: Codable, Sendable, Hashable {
     var netPnl: Double?
     var plannedStop: Double?
     var plannedRisk: Double?
+    var plannedTarget: Double? // absent from an older server
     var r: Double?
     var mae: Double?
     var mfe: Double?
@@ -605,6 +609,15 @@ struct TradeDetail: Codable, Sendable, Hashable {
     var chartPng: String?
 
     var isOpen: Bool { status == "open" }
+
+    /// The tick its prices print at: the instrument's, the open position's of the same market
+    /// when the server does not say, else a guess from the prices (a fraction reads as quarters).
+    func priceTick(open positions: [Position] = []) -> Double {
+        if let tickSize, tickSize > 0 { return tickSize }
+        if let p = positions.first(where: { $0.symbolRoot == symbolRoot && $0.tickSize > 0 }) { return p.tickSize }
+        let prices = [entryPrice, exitPrice ?? entryPrice] + executions.map(\.price)
+        return prices.contains { $0 != $0.rounded(.towardZero) } ? 0.25 : 1
+    }
 }
 
 // MARK: journal
@@ -1138,7 +1151,7 @@ struct DigestKPI: Codable, Sendable, Hashable, Identifiable {
         case "decisions": return String(Int(v))
         case "winRate", "exitKept": return Formatting.percent(v)
         case "avgR": return Formatting.r(v)
-        default: return String(format: "%.2f", v)
+        default: return Formatting.points(v)
         }
     }
 }

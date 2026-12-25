@@ -12,7 +12,34 @@ struct FormattingTests {
         #expect(Formatting.money(-0.0) == "+0.00")
         #expect(Formatting.money(nil) == "—")
         #expect(Formatting.moneyShort(-1543.75) == "-1544")
-        #expect(Formatting.balance(171487.57) == "171,487.57" || Formatting.balance(171487.57).hasSuffix("487,57") || Formatting.balance(171487.57).hasSuffix("487.57"))
+    }
+
+    @Test func balancesAndCostsReadLikeTheWebAppToo() {
+        #expect(Formatting.balance(171487.57) == "171487.57", "a point and no grouping, whatever the phone's language")
+        #expect(Formatting.balance(-1204.5) == "-1204.50" && Formatting.balance(nil) == Formatting.unknown)
+        #expect(Formatting.fee(12.4) == "12.40" && Formatting.fee(-0.0) == "0.00" && Formatting.fee(nil) == "—")
+        #expect(Formatting.points(3.25) == "3.25" && Formatting.points(nil) == "—")
+        #expect(Formatting.ratio(2.44) == "2.4" && Formatting.ratio(nil) == "—")
+        #expect(Formatting.axis(80000) == "80000" && Formatting.axis(-250.4) == "-250")
+        #expect(Formatting.field(300) == "300" && Formatting.field(12345.67) == "12345.67" && Formatting.field(0) == "")
+    }
+
+    @Test func daysAreWrittenOutAndOnTheCalendar() {
+        #expect(Formatting.isDay("2026-10-14") && Formatting.isDay("2028-02-29"))
+        for s in ["garbage", "", "today", "2026-1-4", "2026-13-01", "2026-02-30", "2026-10-14x", "20261014--", "2026/10/14"] {
+            #expect(!Formatting.isDay(s), "\(s)")
+        }
+    }
+
+    @Test func stopTimesGoToThePickerAndBack() {
+        #expect(StopTime.date("11:30").map(StopTime.text) == "11:30" && StopTime.date("00:00").map(StopTime.text) == "00:00" && StopTime.date("23:59").map(StopTime.text) == "23:59")
+        #expect(StopTime.clean("9:05") == "09:05" && StopTime.clean(" 15:00 ") == "15:00")
+        for s in ["", "11", "24:00", "11:60", "half ten", "11:30:00", "-1:30", "1a:30"] { #expect(StopTime.clean(s) == "", "\(s) is no time") }
+    }
+
+    @Test func numbersGrowLikeTheTextNearestTheirSize() {
+        #expect(Brand.textStyle(near: 11) == .caption2 && Brand.textStyle(near: 12) == .caption && Brand.textStyle(near: 14) == .subheadline)
+        #expect(Brand.textStyle(near: 16) == .body && Brand.textStyle(near: 24) == .title2 && Brand.textStyle(near: 36) == .largeTitle)
     }
 
     @Test func pricesSnapToTheTick() {
@@ -61,13 +88,17 @@ struct RouteTests {
         #expect(Route.strategy(9).url.absoluteString == "tj://open/strategy/9" && Route.library.tab == .journal)
         #expect(Route.parse(URL(string: "tj://open/nudges")!) == .nudges)
         #expect(Route.parse(URL(string: "tj://open/trade/x")!) == nil)
+        for bad in ["garbage", "2026-1-4", "2026-13-40", "today"] {
+            #expect(Route.parse(URL(string: "tj://open/day/\(bad)")!) == nil, "\(bad) is no day")
+        }
+        #expect(Route.parse(URL(string: "tj://open/account/x")!) == nil)
         #expect(Route.parse(URL(string: "https://example.net/open/today")!) == nil)
         #expect(Route.parse(URL(string: "tj://pair?server=https%3A%2F%2Fj.example.net&code=AB7Q-K2MN")!) == .pair(server: "https://j.example.net", code: "AB7Q-K2MN"))
         #expect(Route.parse(URL(string: "tj://pair")!) == .pair(server: nil, code: nil))
     }
 
     @Test func roundTripsThroughItsURL() {
-        for r: Route in [.today, .day("2026-10-14"), .trade(5), .position(account: 6, symbol: "MESZ6"), .journal(3), .nudges, .plan, .accounts, .settings, .digest(nil), .digest("2026-W41"), .pair(server: "https://j.example.net", code: "AB")] {
+        for r: Route in [.today, .day("2026-10-14"), .trade(5), .position(account: 6, symbol: "MESZ6"), .journal(3), .nudges, .plan, .accounts, .account(7), .accountTrades(7), .settings, .notificationSettings, .licences, .digest(nil), .digest("2026-W41"), .pair(server: "https://j.example.net", code: "AB")] {
             #expect(Route.parse(r.url) == r, "\(r)")
         }
     }
@@ -82,6 +113,7 @@ struct RouteTests {
         #expect(Route.from(href: "/trades?sheet=123") == .trade(123))
         #expect(Route.from(href: "/journal/328") == .journal(328))
         #expect(Route.from(href: "/dashboard") == .today)
+        #expect(Route.from(href: "/journal/aaaa-bb-cc") == .today && Route.from(route: "day/soon") == nil)
     }
 
     @Test func tabsFollowTheRoute() {

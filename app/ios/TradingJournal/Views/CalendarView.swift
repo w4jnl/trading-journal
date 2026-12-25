@@ -6,8 +6,12 @@ struct CalendarView: View {
     @Environment(Client.self) private var client
     @State private var month: Date = .now
     @State private var stats: DailyStats?
+    /// The month `stats` is about ("2026-10").
+    @State private var shown = ""
     @State private var error: String?
     @State private var asOf: Date?
+
+    private var monthKey: String { String(Formatting.day(month, tz: client.tz).prefix(7)) }
 
     private var cal: Calendar {
         var c = Calendar(identifier: .gregorian)
@@ -20,19 +24,18 @@ struct CalendarView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Button { shift(-1) } label: { Image(systemName: "chevron.left") }.accessibilityLabel("Previous month")
+                    Button { shift(-1) } label: { Image(systemName: "chevron.left") }.buttonStyle(.tap).accessibilityLabel("Previous month")
                     Spacer()
                     Text(Formatting.dayLabel(Formatting.day(month, tz: client.tz), tz: client.tz, style: .month)).font(Brand.text(17, weight: .semibold, relativeTo: .title3))
                     Spacer()
-                    Button { shift(1) } label: { Image(systemName: "chevron.right") }.accessibilityLabel("Next month").disabled(isCurrentMonth)
+                    Button { shift(1) } label: { Image(systemName: "chevron.right") }.buttonStyle(.tap).accessibilityLabel("Next month").disabled(isCurrentMonth)
                 }
-                .padding(.horizontal, 4)
                 StaleBanner(asOf)
                 if let s = stats {
                     grid(s)
                     Card {
                         CardTitle("Month")
-                        HStack(alignment: .firstTextBaseline) {
+                        AdaptiveRow(alignment: .firstTextBaseline) {
                             PnlChip(s.totals.net, size: .lg)
                             Spacer()
                             Text("\(s.totals.winDays ?? 0) up · \(s.totals.lossDays ?? 0) down").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted)
@@ -40,14 +43,12 @@ struct CalendarView: View {
                         StatStrip(stats: [
                             .init(label: "trades", value: "\(s.totals.trades)"),
                             .init(label: "win rate", value: Formatting.percent(s.totals.winRate)),
-                            .init(label: "best", value: Formatting.moneyShort(s.totals.bestDay?.net), color: Brand.posText),
-                            .init(label: "worst", value: Formatting.moneyShort(s.totals.worstDay?.net), color: Brand.negText),
+                            .init(label: "best", value: Formatting.money(s.totals.bestDay?.net), color: Brand.pnl(s.totals.bestDay?.net)),
+                            .init(label: "worst", value: Formatting.money(s.totals.worstDay?.net), color: Brand.pnl(s.totals.worstDay?.net)),
                         ])
                     }
-                } else if let error {
-                    ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
                 } else {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+                    LoadState(error: error)
                 }
             }
             .padding(16)
@@ -56,8 +57,8 @@ struct CalendarView: View {
         .navigationTitle("Calendar")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(fresh: true) }
-        .task(id: Formatting.day(month, tz: client.tz).prefix(7)) { await load() }
-        .onChange(of: client.version) { _, _ in Task { await load() } }
+        .task(id: monthKey) { await load() }
+        .reloadsOnChange { await load() }
         .reloadsWhenLive(asOf != nil) { await load() }
     }
 
@@ -84,10 +85,11 @@ struct CalendarView: View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: width)
         return VStack(spacing: 4) {
             HStack(spacing: 4) {
-                ForEach(["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].prefix(width), id: \.self) { Text($0).font(Brand.text(10, weight: .medium, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle).frame(maxWidth: .infinity) }
+                ForEach(["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].prefix(width), id: \.self) { Text($0).font(Brand.text(11, weight: .medium, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle).frame(maxWidth: .infinity) }
             }
+            .dynamicTypeSize(.large) // the grid's faces keep one size
             LazyVGrid(columns: columns, spacing: 4) {
-                ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(minHeight: 48) }
+                ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(minHeight: HeatCell.height) }
                 ForEach(shown, id: \.self) { date in
                     let key = Formatting.day(date, tz: client.tz)
                     let item = byDay[key]
@@ -104,13 +106,21 @@ struct CalendarView: View {
     private func load(fresh: Bool = false) async {
         let first = cal.date(from: cal.dateComponents([.year, .month], from: month))!
         let last = cal.date(byAdding: DateComponents(month: 1, day: -1), to: first)!
+        let asked = monthKey
         do {
             let l = try await client.dailyStats(from: Formatting.day(first, tz: client.tz), to: Formatting.day(min(last, .now), tz: client.tz), fresh: fresh)
+            guard asked == monthKey else { return } // another month by now; its own load follows
             stats = l.value
+            shown = asked
             asOf = l.asOf
             error = nil
         } catch {
-            if stats == nil { self.error = error.localizedDescription }
+            guard asked == monthKey else { return }
+            if shown != asked { // another month's totals are not shown under this one
+                stats = nil
+                asOf = nil
+            }
+            self.error = LoadState.error(error, showing: stats != nil)
         }
     }
 }
@@ -144,22 +154,26 @@ struct DayView: View {
                         PnlChip(s.net, size: .hero)
                         StatStrip(stats: [
                             .init(label: "trades", value: "\(s.trades)"),
-                            .init(label: "wins", value: "\(s.wins)", color: Brand.posText),
-                            .init(label: "losses", value: "\(s.losses)", color: Brand.negText),
+                            .wins(s.wins),
+                            .losses(s.losses),
                             .init(label: "win rate", value: Formatting.percent(s.winRate)),
-                            .init(label: "fees", value: String(format: "%.2f", s.commission)),
+                            .init(label: "fees", value: Formatting.fee(s.commission)),
                         ])
                     }
                 } else if stats != nil {
                     Card { Text("No trades on this day.").font(Brand.text(14, relativeTo: .subheadline)).foregroundStyle(Brand.fgMuted) }
+                } else {
+                    LoadState(error: error)
                 }
-                Card {
-                    CardTitle("Notes", trailing: "\(entries.count)")
-                    ForEach(entries) { e in
-                        NavigationLink(value: Route.journal(e.id)) { JournalRowView(row: e, tz: client.tz) }.buttonStyle(.plain)
-                    }
-                    if stats != nil, !entries.contains(where: { $0.scope == .day }) {
-                        Button { writing = true } label: { Label("Write the day note", systemImage: "square.and.pencil") }.font(Brand.text(14, relativeTo: .subheadline))
+                if stats != nil {
+                    Card {
+                        CardTitle("Notes", trailing: "\(entries.count)")
+                        ForEach(entries) { e in
+                            NavigationLink(value: Route.journal(e.id)) { JournalRowView(row: e, tz: client.tz) }.buttonStyle(.plain)
+                        }
+                        if !entries.contains(where: { $0.scope == .day }) {
+                            Button { writing = true } label: { Label("Write the day note", systemImage: "square.and.pencil") }.font(Brand.text(14, relativeTo: .subheadline)).buttonStyle(.tap)
+                        }
                     }
                 }
                 if !nudges.isEmpty {
@@ -177,15 +191,15 @@ struct DayView: View {
                         }
                     }
                 }
-                if let error { Text(error).font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.negText) }
             }
             .padding(16)
         }
         .background(Brand.bg)
         .navigationTitle(Formatting.dayLabel(day, tz: client.tz))
         .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load(fresh: true) }
         .task(id: day) { await load() }
-        .onChange(of: client.version) { _, _ in Task { await load() } }
+        .reloadsOnChange { await load() }
         .reloadsWhenLive(asOf != nil) { await load() }
         .sheet(isPresented: $writing) {
             NewEntryView(scope: .day, date: day, onCreated: { opened = .journal($0.id) }, onExists: { opened = .journal($0) })
@@ -195,21 +209,22 @@ struct DayView: View {
         }
     }
 
-    private func load() async {
-        async let s = client.dailyStats(from: day, to: day)
-        async let t = client.trades(.init(from: day, to: day))
-        async let j = client.journal(.init(from: day, to: day))
-        async let n = client.nudges(day: day)
+    private func load(fresh: Bool = false) async {
+        async let s = client.dailyStats(from: day, to: day, fresh: fresh)
+        async let t = client.trades(.init(from: day, to: day), fresh: fresh)
+        async let j = client.journal(.init(from: day, to: day), fresh: fresh)
+        async let n = client.nudges(day: day, fresh: fresh)
         do {
-            let sl = try await s
+            // The four together, so the page never counts notes or trades it has not fetched yet.
+            let (sl, tl, jl, nl) = try await (s, t, j, n)
             stats = sl.value
+            trades = tl.items
+            entries = jl.value
+            nudges = nl.items
             asOf = sl.asOf
-            trades = try await t.items
-            entries = try await j.value
-            nudges = try await n.items
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = LoadState.error(error, showing: stats != nil)
         }
         if client.aiReady, let st = try? await client.dayRunStatus(), st.date == day || st.running || run != nil {
             run = st
@@ -254,11 +269,11 @@ struct DayRunCard: View {
                 HStack {
                     Text("\(r.done ?? 0) of \(r.total ?? 0)\((r.current ?? "").isEmpty ? "" : " · \(r.current!)")").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted).lineLimit(1)
                     Spacer()
-                    Button("Cancel", action: cancel).font(Brand.text(13, relativeTo: .footnote))
+                    Button("Cancel", action: cancel).font(Brand.text(13, relativeTo: .footnote)).buttonStyle(.tap)
                 }
             } else {
                 Text("Every note of the day reviewed, and the day's synthesis written to the day note.").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted)
-                Button(action: start) { Label(busy ? "Starting…" : "Analyze this day", systemImage: "sparkles") }.font(Brand.text(14, relativeTo: .subheadline)).disabled(busy || (run?.running ?? false))
+                Button(action: start) { Label(busy ? "Starting…" : "Analyze this day", systemImage: "sparkles") }.font(Brand.text(14, relativeTo: .subheadline)).buttonStyle(.tap).disabled(busy || (run?.running ?? false))
                     .accessibilityIdentifier("analyze-day")
             }
             if let e = run?.err, !e.isEmpty, run?.date == day { Text("The last run failed: \(e)").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.negText) }

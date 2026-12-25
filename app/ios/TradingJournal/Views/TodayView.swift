@@ -22,10 +22,8 @@ struct TodayView: View {
                 .padding(16)
             } else if client.connection == .off {
                 ContentUnavailableView("Not paired", systemImage: "iphone.and.arrow.forward", description: Text("Pair this phone with the journal from its Settings page."))
-            } else if let e = client.lastError {
-                ContentUnavailableView("No answer from the journal", systemImage: "wifi.exclamationmark", description: Text(e))
             } else {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+                LoadState(error: client.lastError)
             }
         }
         .background(Brand.bg)
@@ -42,11 +40,11 @@ struct TodayView: View {
                 NavigationLink(value: Route.nudges) {
                     Image(systemName: "bell").overlay(alignment: .topTrailing) {
                         if let n = client.today?.nudges.unseen, n > 0 {
-                            Text("\(n)").font(Brand.text(9, weight: .bold)).foregroundStyle(.white).padding(2).background(Brand.neg).clipShape(Circle()).offset(x: 6, y: -6)
+                            Text("\(n)").font(Brand.text(11, weight: .bold, relativeTo: .caption2)).foregroundStyle(.white).padding(2).background(Brand.neg).clipShape(Circle()).offset(x: 6, y: -6)
                         }
                     }
                 }
-                .accessibilityLabel("Nudges")
+                .accessibilityLabel(client.today.map { $0.nudges.unseen > 0 ? "Nudges, \($0.nudges.unseen) unseen" : "Nudges" } ?? "Nudges")
             }
         }
     }
@@ -59,23 +57,22 @@ struct TodayView: View {
                 CardTitle("Today", trailing: t.session.inRth ? "RTH" : t.session.inGlobex ? "Globex" : "closed")
             }
             PnlChip(t.stats.net, size: .hero)
-            HStack(spacing: 8) {
+            AdaptiveRow {
                 Text("open").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted)
                 PnlChip(t.positions.isEmpty ? nil : t.unrealized.total, size: .md, dashed: t.unrealized.stale)
                 if t.unrealized.stale { Text("stale").font(Brand.text(11, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle) }
                 if t.unrealized.unpriced > 0 { Text("\(t.unrealized.unpriced) unpriced").font(Brand.text(11, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle) }
-                Spacer()
             }
             StatStrip(stats: [
                 .init(label: "trades", value: "\(t.stats.trades)"),
-                .init(label: "wins", value: "\(t.stats.wins)", color: t.stats.wins > 0 ? Brand.posText : nil),
-                .init(label: "losses", value: "\(t.stats.losses)", color: t.stats.losses > 0 ? Brand.negText : nil),
+                .wins(t.stats.wins),
+                .losses(t.stats.losses),
                 .init(label: "win rate", value: Formatting.percent(t.stats.winRate)),
-                .init(label: "fees", value: String(format: "%.2f", t.stats.commission)),
+                .init(label: "fees", value: Formatting.fee(t.stats.commission)),
             ])
             if let last = t.lastTrade {
                 NavigationLink(value: Route.trade(last.id)) {
-                    HStack {
+                    AdaptiveRow {
                         Text("last").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted)
                         Text("\(last.symbolRoot) \(last.direction.label)").font(Brand.text(13, weight: .medium, relativeTo: .footnote))
                         PnlChip(last.netPnl, size: .sm)
@@ -83,6 +80,7 @@ struct TodayView: View {
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(Brand.fgSubtle)
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             } else if let fill = t.lastFillAt {
@@ -111,7 +109,7 @@ struct TodayView: View {
             Card(keyline: t.plan.plan == nil ? Brand.warn : nil) {
                 CardTitle("Day plan", trailing: t.plan.plan.map { $0.bias.label } ?? "")
                 if let p = t.plan.plan {
-                    HStack {
+                    AdaptiveRow {
                         if let m = t.plan.maxTrades {
                             Text("\(t.plan.tradesUsed) of \(m) trades").font(Brand.mono(13))
                                 .foregroundStyle(t.plan.tradesUsed >= m ? Brand.negText : Brand.fg)
@@ -123,10 +121,10 @@ struct TodayView: View {
                     }
                     if let f = t.plan.lossFraction, let m = t.plan.maxLoss {
                         ProgressView(value: f).tint(f >= 1 ? Brand.neg : f >= 0.8 ? Brand.warn : Brand.accent)
-                        Text("\(Formatting.moneyShort(-t.plan.lossUsed)) of \(Formatting.moneyShort(-m)) max loss").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted)
+                        Text("\(Formatting.money(-t.plan.lossUsed)) of \(Formatting.money(-m)) max loss").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted)
                     }
                     if let o = t.plan.outcome {
-                        HStack(spacing: 6) {
+                        FlowLayout(spacing: 6) {
                             ForEach(o.checks) { c in
                                 Pill(c.key.replacingOccurrences(of: "-", with: " "), c.held ? .success : .error)
                             }
@@ -163,7 +161,7 @@ struct TodayView: View {
                 AreaMark(x: .value("time", p.t), y: .value("net", p.net)).foregroundStyle(color.opacity(0.16)).interpolationMethod(.stepEnd)
             }
             .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { v in AxisValueLabel(format: .dateTime.hour().minute()) } }
-            .chartYAxis { AxisMarks(position: .leading) }
+            .chartYAxis { AxisMarks(position: .leading) { v in AxisGridLine(); AxisValueLabel { if let y = v.as(Double.self) { Text(Formatting.axis(y)) } } } }
             .frame(height: 140)
         }
     }
@@ -172,17 +170,17 @@ struct TodayView: View {
         NavigationLink(value: Route.accounts) {
             Card {
                 CardTitle("Equity", trailing: t.equity.known ? "" : "no balances yet")
-                HStack(alignment: .firstTextBaseline) {
-                    Text(Formatting.balance(t.equity.known ? t.equity.now : nil)).font(Brand.mono(24, bold: true))
+                AdaptiveRow(alignment: .firstTextBaseline) {
+                    Text(Formatting.balance(t.equity.known ? t.equity.now : nil)).font(Brand.mono(24, bold: true)).lineLimit(1).minimumScaleFactor(0.5)
                     Spacer()
                     PnlChip(t.equity.known ? t.equity.dayChange : nil, size: .md)
                 }
                 if !t.equity.byType.isEmpty {
-                    Text(t.equity.byType.map { "\($0.label) \(Formatting.balance($0.total))" }.joined(separator: " · ")).font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted).lineLimit(2)
+                    Text(t.equity.byType.map { "\($0.label) \(Formatting.balance($0.total))" }.joined(separator: " · ")).font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted)
                 }
                 if t.equity.underwater {
                     // The gap is all-time, not today's: name the high it is measured from.
-                    let gap = Formatting.moneyShort(-t.equity.currentDrawdown)
+                    let gap = Formatting.money(-t.equity.currentDrawdown)
                     let line = t.equity.peakAt.map { "\(gap) below the \(Formatting.dayLabel(Formatting.day($0, tz: client.tz), tz: client.tz)) peak" } ?? "drawdown \(gap)"
                     Text(line).font(Brand.mono(12)).foregroundStyle(Brand.negText)
                 }
@@ -200,7 +198,7 @@ struct PositionRow: View {
     var body: some View {
         let p = position
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
+            AdaptiveRow {
                 Text(p.symbol).font(Brand.text(15, weight: .semibold, relativeTo: .body))
                 Pill.direction(p.direction)
                 if p.setLegs.count > 1 { Pill("×\(p.setLegs.count)", .group) }
@@ -208,7 +206,7 @@ struct PositionRow: View {
                 Spacer()
                 PnlChip(p.unrealized, size: .md, dashed: p.stale)
             }
-            HStack(spacing: 10) {
+            AdaptiveRow(spacing: 10) {
                 Text("\(Formatting.qty(p.qty)) @ \(Formatting.price(p.avgEntry, tickSize: p.tickSize))").font(Brand.mono(12))
                 if let last = p.lastPrice { Text("last \(Formatting.price(last, tickSize: p.tickSize))").font(Brand.mono(12)).foregroundStyle(Brand.fgMuted) }
                 Spacer()
@@ -224,6 +222,18 @@ struct PositionRow: View {
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
+    }
+}
+
+/// How serious a nudge or a coach's line is: a triangle for a warning, a dot for a remark, so the
+/// colour is not the only thing that says it.
+struct SeverityMark: View {
+    let warning: Bool
+    var body: some View {
+        Image(systemName: warning ? "exclamationmark.triangle.fill" : "circle.fill")
+            .font(Brand.text(warning ? 11 : 7, relativeTo: .caption2))
+            .foregroundStyle(warning ? Brand.warn : Brand.info)
+            .accessibilityLabel(warning ? "Warning" : "Note")
     }
 }
 
@@ -265,7 +275,7 @@ struct NudgeRow: View {
         let n = nudge
         return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline) {
-                Circle().fill(n.isWarning ? Brand.warn : Brand.info).frame(width: 6, height: 6)
+                SeverityMark(warning: n.isWarning)
                 Text(n.title).font(Brand.text(14, weight: n.unseen ? .semibold : .regular, relativeTo: .subheadline))
                 Spacer()
                 Text(Formatting.clock(n.createdAt, tz: tz)).font(Brand.mono(11)).foregroundStyle(Brand.fgSubtle)
@@ -284,7 +294,7 @@ struct NudgeRow: View {
                             .padding(.horizontal, 10).padding(.vertical, 5)
                             .background(Brand.accentSoft, in: Capsule())
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.tap)
                     .accessibilityLabel("Mark seen")
                 }
             }

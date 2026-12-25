@@ -31,7 +31,7 @@ struct SessionGlyph: View {
     let state: SessionActivityAttributes.ContentState
     var size: CGFloat = 14
     var body: some View {
-        Text(SessionStyle.glyph(state.kind)).font(Brand.mono(size, bold: true)).foregroundStyle(SessionStyle.color(state.kind))
+        Text(SessionStyle.glyph(state.kind)).font(Brand.fixedMono(size, bold: true)).foregroundStyle(SessionStyle.color(state.kind))
     }
 }
 
@@ -40,7 +40,7 @@ struct SessionTotal: View {
     let state: SessionActivityAttributes.ContentState
     var size: CGFloat = 13
     var body: some View {
-        Text(Formatting.moneyShort(state.total)).font(Brand.mono(size, bold: true)).foregroundStyle(SessionStyle.pnl(state.total)).amount()
+        Text(Formatting.moneyShort(state.total)).font(Brand.fixedMono(size, bold: true)).foregroundStyle(SessionStyle.pnl(state.total)).amount()
     }
 }
 
@@ -52,9 +52,9 @@ struct SessionPositionRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(p.s).font(Brand.mono(compact ? 12 : 13, bold: true)).foregroundStyle(Brand.dark.fg)
+            Text(p.s).font(Brand.fixedMono(compact ? 12 : 13, bold: true)).foregroundStyle(Brand.dark.fg)
             Text("\(p.d) \(Formatting.qty(p.q))").font(Brand.text(compact ? 10 : 11)).foregroundStyle(Brand.dark.fgMuted)
-            if p.legs > 1 { Text("×\(p.legs)").font(Brand.mono(compact ? 10 : 11, bold: true)).foregroundStyle(Brand.dark.group) }
+            if p.legs > 1 { Text("×\(p.legs)").font(Brand.fixedMono(compact ? 10 : 11, bold: true)).foregroundStyle(Brand.dark.group) }
             Spacer(minLength: 4)
             if p.beyond {
                 Text("through stop").font(Brand.text(compact ? 10 : 11, weight: .medium)).foregroundStyle(Brand.dark.neg)
@@ -63,7 +63,7 @@ struct SessionPositionRow: View {
             } else {
                 Text("no stop").font(Brand.text(compact ? 10 : 11, weight: .medium)).foregroundStyle(Brand.dark.warn)
             }
-            Text(Formatting.money(p.u)).font(Brand.mono(compact ? 12 : 13)).foregroundStyle(SessionStyle.pnl(p.u)).frame(minWidth: 64, alignment: .trailing).amount()
+            Text(Formatting.money(p.u)).font(Brand.fixedMono(compact ? 12 : 13)).foregroundStyle(SessionStyle.pnl(p.u)).frame(minWidth: 64, alignment: .trailing).amount()
         }
         .lineLimit(1)
     }
@@ -133,11 +133,11 @@ struct SessionLockScreen: View {
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(Formatting.money(state.total)).font(Brand.mono(28, bold: true)).foregroundStyle(isStale ? Brand.dark.fgMuted : SessionStyle.pnl(state.total)).amount()
+                Text(Formatting.money(state.total)).font(Brand.fixedMono(28, bold: true)).foregroundStyle(isStale ? Brand.dark.fgMuted : SessionStyle.pnl(state.total)).amount()
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("realised \(Formatting.money(state.realized))").font(Brand.mono(11)).foregroundStyle(Brand.dark.fgMuted).amount()
+                    Text("realised \(Formatting.money(state.realized))").font(Brand.fixedMono(11)).foregroundStyle(Brand.dark.fgMuted).amount()
                     Text(state.openCount > 0 ? "open \(Formatting.money(state.unrealized))\(state.stale ? " ·" : "")" : "\(state.trades) trades · \(state.wins)W \(state.losses)L").amount()
-                        .font(Brand.mono(11)).foregroundStyle(Brand.dark.fgMuted)
+                        .font(Brand.fixedMono(11)).foregroundStyle(Brand.dark.fgMuted)
                 }
                 Spacer()
             }
@@ -148,7 +148,7 @@ struct SessionLockScreen: View {
             if state.nudges > 0 {
                 Link(destination: Route.nudges.url) {
                     HStack(spacing: 6) {
-                        Text("⚠").font(Brand.mono(11, bold: true)).foregroundStyle(Brand.dark.warn)
+                        Text("⚠").font(Brand.fixedMono(11, bold: true)).foregroundStyle(Brand.dark.warn)
                         Text(state.nudges == 1 ? "1 nudge waits" : "\(state.nudges) nudges wait").font(Brand.text(11, weight: .medium)).foregroundStyle(Brand.dark.warn)
                     }
                 }
@@ -170,15 +170,17 @@ struct SessionClock: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 1) {
             if attributes.rthRange.contains(now) {
+                // Minutes with their unit: "20:04" alone read as a clock at 21:39.
                 HStack(spacing: 3) {
                     Text("closes in").font(Brand.text(10)).foregroundStyle(Brand.dark.fgMuted)
-                    Text(timerInterval: attributes.rthRange, countsDown: true, showsHours: true).font(Brand.mono(11)).monospacedDigit().foregroundStyle(Brand.dark.fg)
-                        .multilineTextAlignment(.trailing).frame(maxWidth: 64)
+                    Text(timerInterval: attributes.rthRange, countsDown: true, showsHours: false).font(Brand.fixedMono(11)).monospacedDigit().foregroundStyle(Brand.dark.fg)
+                        .multilineTextAlignment(.trailing).frame(maxWidth: 48)
+                    Text("min").font(Brand.text(10)).foregroundStyle(Brand.dark.fgMuted)
                 }
             } else if now > attributes.rthRange.upperBound {
                 Text("closed").font(Brand.text(10)).foregroundStyle(Brand.dark.fgMuted)
             }
-            ForEach(Self.hours(attributes, local: local), id: \.self) { Text($0).font(Brand.mono(10)).foregroundStyle(Brand.dark.fgMuted) }
+            ForEach(Self.hours(attributes, local: local), id: \.self) { Text($0).font(Brand.fixedMono(10)).foregroundStyle(Brand.dark.fgMuted) }
         }
         .lineLimit(1)
     }
@@ -226,8 +228,8 @@ struct SessionExpandedBottom: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("realised \(Formatting.money(state.realized))").font(Brand.mono(11)).foregroundStyle(Brand.dark.fgMuted).amount()
-                if state.openCount > 0 { Text("open \(Formatting.money(state.unrealized))").font(Brand.mono(11)).foregroundStyle(SessionStyle.pnl(state.unrealized)).amount() }
+                Text("realised \(Formatting.money(state.realized))").font(Brand.fixedMono(11)).foregroundStyle(Brand.dark.fgMuted).amount()
+                if state.openCount > 0 { Text("open \(Formatting.money(state.unrealized))").font(Brand.fixedMono(11)).foregroundStyle(SessionStyle.pnl(state.unrealized)).amount() }
                 Spacer()
                 SessionClock(attributes: attributes)
             }

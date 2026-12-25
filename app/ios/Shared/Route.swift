@@ -14,19 +14,30 @@ enum Route: Hashable, Sendable {
     case nudges
     case plan
     case accounts
+    case account(Int)
+    case accountTrades(Int)
     case settings
+    case notificationSettings
+    case licences
     case digest(String?) // an ISO week, nil for the last one
     case pair(server: String?, code: String?)
 
     /// The tab a route lives in.
     var tab: Tab {
         switch self {
-        case .today, .position, .nudges, .plan, .accounts: .today
+        case .today, .position, .nudges, .plan, .accounts, .account, .accountTrades: .today
         case .trade: .trades
         case .journal, .digest, .library, .strategy: .journal
         case .day: .calendar
-        case .settings, .pair: .settings
+        case .settings, .notificationSettings, .licences, .pair: .settings
         }
+    }
+
+    /// A link that changes something rather than shows it: a pairing replaces this phone's key.
+    /// The app lock holds it until the unlock.
+    var acts: Bool {
+        if case .pair = self { return true }
+        return false
     }
 
     enum Tab: String, Hashable, CaseIterable, Sendable {
@@ -65,7 +76,11 @@ enum Route: Hashable, Sendable {
         case .nudges: s += "nudges"
         case .plan: s += "plan"
         case .accounts: s += "accounts"
+        case .account(let id): s += "account/\(id)"
+        case .accountTrades(let id): s += "account/\(id)/trades"
         case .settings: s += "settings"
+        case .notificationSettings: s += "settings/notifications"
+        case .licences: s += "settings/licences"
         case .digest(let w): s += w.map { "digest/\($0)" } ?? "digest"
         case .pair(let server, let code):
             var c = URLComponents(string: "tj://pair")!
@@ -103,7 +118,7 @@ enum Route: Hashable, Sendable {
         let rest = Array(parts.dropFirst())
         switch kind {
         case "today": return .today
-        case "day": return rest.first.map { .day($0) }
+        case "day": return rest.first.flatMap { Formatting.isDay($0) ? .day($0) : nil }
         case "trade": return rest.first.flatMap(Int.init).map { .trade($0) }
         case "position":
             guard rest.count >= 2, let acc = Int(rest[0]) else { return nil }
@@ -114,7 +129,13 @@ enum Route: Hashable, Sendable {
         case "nudges": return .nudges
         case "plan": return .plan
         case "accounts": return .accounts
-        case "settings": return .settings
+        case "account": return rest.first.flatMap(Int.init).map { rest.dropFirst().first == "trades" ? .accountTrades($0) : .account($0) }
+        case "settings":
+            switch rest.first {
+            case "notifications": return .notificationSettings
+            case "licences": return .licences
+            default: return .settings
+            }
         case "digest": return .digest(rest.first)
         default: return nil
         }
@@ -127,7 +148,7 @@ enum Route: Hashable, Sendable {
         guard let c = URLComponents(string: href) else { return .today }
         let path = c.path.split(separator: "/").map(String.init)
         let sheet = c.queryItems?.first { $0.name == "sheet" }?.value
-        if path.first == "journal", path.count >= 2, path[1].count == 10, path[1].split(separator: "-").count == 3 {
+        if path.first == "journal", path.count >= 2, Formatting.isDay(path[1]) {
             return .day(path[1])
         }
         if let sheet {

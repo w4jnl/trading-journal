@@ -14,6 +14,11 @@ final class LockGate {
     /// The content is hidden (app switcher, a call) without asking for anything.
     private(set) var covered = false
     private(set) var authenticating = false
+    /// A link that acts (a pairing QR) and came while the content was covered: nothing that
+    /// changes state runs under the cover, so it waits for the unlock.
+    private(set) var pendingURL: URL?
+    /// The prompt the last activation started, for the tests to wait on.
+    private(set) var prompt: Task<Void, Never>?
     private var backgroundedAt: ContinuousClock.Instant?
     private var backgroundedOn: Date?
     private var activatedOnce = false
@@ -21,27 +26,65 @@ final class LockGate {
     /// "Lock on launch" measures the grace from it.
     private static let rememberedKey = "lockBackgroundedAt"
     private var window: UIWindow?
+    /// What came of a prompt. `interrupted` is the system taking it away (it was asked for before
+    /// the scene was active, a call came in), not the owner's answer: the next activation asks again.
+    enum Answer: Sendable { case owner, refused, interrupted }
+    private var interrupted = false
+    private let ask: @MainActor (String) async -> Answer
 
-    /// The enrolled biometry, for labels; Face ID on most phones.
-    var biometry: LABiometryType {
-        let c = LAContext()
-        _ = c.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
-        return c.biometryType
+    /// `ask` stands in for the system's prompt in the tests.
+    init(ask: @escaping @MainActor (String) async -> Answer = { await LockGate.systemPrompt(reason: $0) }) {
+        self.ask = ask
     }
 
+    /// The enrolled biometry, for labels; Face ID on most phones. Read by `readOwner`, not at
+    /// every render: each read builds an authentication context.
+    private(set) var biometry: LABiometryType = .none
     /// False on a phone without a passcode: there is nothing to ask, so the lock cannot be turned on.
-    var canAuthenticate: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) }
+    private(set) var canAuthenticate = false
+    private var ownerRead = false
+
+    /// Looks up what the phone can ask with: when Settings opens, and again at every return to
+    /// the front, since a passcode or a face may have been set up meanwhile.
+    func readOwner() {
+        ownerRead = true
+        let c = LAContext()
+        _ = c.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        biometry = c.biometryType
+        canAuthenticate = LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+    }
+
+    /// The content shows: the app has been active, is not locked and not covered.
+    var isOpen: Bool { activatedOnce && !locked && !covered }
+
+    /// Whether a link may be followed now. One that acts and comes under the cover is kept, and
+    /// `takePending` hands it out once after the unlock.
+    func admits(_ url: URL) -> Bool {
+        guard !isOpen, Route.parse(url)?.acts == true else { return true }
+        pendingURL = url
+        return false
+    }
+
+    func takePending() -> URL? {
+        guard isOpen else { return nil }
+        defer { pendingURL = nil }
+        return pendingURL
+    }
 
     /// The scene's phase changed; the lock follows the user's settings.
     func scene(_ phase: ScenePhase, settings: Settings) {
+        scene(phase, enabled: settings.lockEnabled, grace: settings.lockGrace, onLaunch: settings.lockOnLaunch)
+    }
+
+    func scene(_ phase: ScenePhase, enabled: Bool, grace: LockGrace, onLaunch: Bool) {
         switch phase {
         case .background:
             backgroundedAt = .now
             backgroundedOn = .now
             UserDefaults.standard.set(backgroundedOn, forKey: Self.rememberedKey)
-            covered = settings.lockEnabled
+            covered = enabled
         case .inactive:
-            covered = settings.lockEnabled // the switcher's thumbnail; never a prompt from here
+            covered = enabled // the switcher's thumbnail; never a prompt from here
         case .active:
             var since: Duration?
             var sameDay = true
@@ -52,15 +95,19 @@ final class LockGate {
                 since = .seconds(Date.now.timeIntervalSince(remembered))
                 sameDay = Calendar.current.isDateInToday(remembered)
             }
-            if LockPolicy.shouldLock(since: since, sameDay: sameDay, grace: settings.lockGrace, enabled: settings.lockEnabled,
-                                     onLaunch: settings.lockOnLaunch, launching: !activatedOnce) {
+            let launching = !activatedOnce
+            if LockPolicy.shouldLock(since: since, sameDay: sameDay, grace: grace, enabled: enabled, onLaunch: onLaunch, launching: launching) {
                 locked = true
             }
+            if enabled || ownerRead { readOwner() }
             activatedOnce = true
             backgroundedAt = nil
             backgroundedOn = nil
             covered = false
-            if locked, !authenticating { Task { await unlock() } }
+            // The prompt itself takes the scene through inactive and back: asking on every
+            // activation would ask again the moment the owner cancels. Only a launch or a return
+            // from the background asks; otherwise the cover's Unlock button is the way in.
+            if locked, !authenticating, launching || since != nil || interrupted { prompt = Task { await unlock() } }
         @unknown default:
             break
         }
@@ -72,18 +119,32 @@ final class LockGate {
         guard !authenticating else { return }
         authenticating = true
         defer { authenticating = false }
-        if await authenticate(reason: "Unlock the journal.") {
+        let answer = await ask("Unlock the journal.")
+        interrupted = answer == .interrupted
+        if answer == .owner {
             locked = false
             show(covered)
         }
     }
 
-    /// Face ID, Touch ID or the passcode, whichever the phone has; true when it has none.
-    func authenticate(reason: String) async -> Bool {
+    /// Asks for the owner, whatever the lock's state: Settings does before it turns the lock on or off.
+    func authenticate(reason: String) async -> Bool { await ask(reason) == .owner }
+
+    /// Face ID, Touch ID or the passcode, whichever the phone has; the owner when it has none.
+    private static func systemPrompt(reason: String) async -> Answer {
         let ctx = LAContext()
-        guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return true }
+        guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return .owner }
         return await withCheckedContinuation { k in
-            ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in k.resume(returning: ok) }
+            ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, error in
+                k.resume(returning: ok ? .owner : LockGate.answer(error))
+            }
+        }
+    }
+
+    nonisolated static func answer(_ error: Error?) -> Answer {
+        switch (error as? LAError)?.code {
+        case .systemCancel, .appCancel, .notInteractive: .interrupted
+        default: .refused
         }
     }
 

@@ -45,12 +45,13 @@ struct NotificationSettingsView: View {
                     Toggle("Closed trades as notifications too", isOn: Binding(get: { prefs.finishedAsNotification == true }, set: { on in notifications.updatePrefs { $0.finishedAsNotification = on ? true : nil } }))
                         .tint(Brand.accent)
                 }
+                if !LiveActivities.shared.enabled { SystemSettingsButton() }
             } header: {
                 Text("Live Activity")
             } footer: {
                 Text(LiveActivities.shared.enabled
                      ? "The Session activity starts on the first fill of the day and ends when the day is flat and quiet. While it shows, a closed trade lights it up with its sound instead of a separate notification; nudges are always notifications."
-                     : "Live Activities are off for Journal: Settings → Journal → Live Activities.")
+                     : "Live Activities are off for Trade Log: in the Settings app, Trade Log → Live Activities.")
             }
             if let e = notifications.prefsError {
                 Section {

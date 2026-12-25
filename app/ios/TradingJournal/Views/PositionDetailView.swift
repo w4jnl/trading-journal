@@ -30,22 +30,22 @@ struct PositionDetailView: View {
                     .init(label: "stop", value: Formatting.price(l.stop, tickSize: p.tickSize), color: Brand.negText),
                     .init(label: "target", value: Formatting.price(l.target, tickSize: p.tickSize), color: Brand.posText),
                     .init(label: "risk", value: Formatting.money(l.risk.map { -$0 }), color: Brand.negText),
-                    .init(label: "R:R", value: l.r1.map { String(format: "%.1f", $0) } ?? "—"),
+                    .init(label: "R:R", value: Formatting.ratio(l.r1)),
                 ])
                 if let s = l.summary, !s.isEmpty { Text(s).font(Brand.text(14, relativeTo: .subheadline)) }
                 if let t = l.trail, !t.isEmpty { Text("Trail: \(t)").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted) }
                 if ai.outdated == true { Pill("the size or entry changed since", .warn) }
-                HStack(spacing: 14) {
-                    Button { Task { await aiApply(p) } } label: { Label("Apply to the plan", systemImage: "checkmark") }.font(Brand.text(14, weight: .medium, relativeTo: .subheadline))
-                    Button { Task { await aiDismiss(p) } } label: { Text("Dismiss") }.font(Brand.text(14, relativeTo: .subheadline)).foregroundStyle(Brand.fgMuted)
-                    Spacer()
-                    Button { Task { await aiRequest(p) } } label: { Label("Again", systemImage: "arrow.clockwise") }.font(Brand.text(13, relativeTo: .footnote)).foregroundStyle(Brand.fgMuted)
+                AdaptiveRow(spacing: 14) {
+                    Button { Task { await aiApply(p) } } label: { Label("Apply to the plan", systemImage: "checkmark") }.font(Brand.text(14, weight: .medium, relativeTo: .subheadline)).buttonStyle(.tap)
+                    Button { Task { await aiDismiss(p) } } label: { Text("Dismiss") }.font(Brand.text(14, relativeTo: .subheadline)).buttonStyle(.tap(Brand.fgMuted))
+                    Spacer(minLength: 0)
+                    Button { Task { await aiRequest(p) } } label: { Label("Again", systemImage: "arrow.clockwise") }.font(Brand.text(13, relativeTo: .footnote)).buttonStyle(.tap(Brand.fgMuted))
                 }
                 .disabled(aiBusy)
                 if let at = ai.at { Text("Made \(Formatting.clock(at, tz: client.tz)) by \(ai.model ?? "the model")").font(Brand.text(11, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle) }
             } else {
                 Text("A stop and target from the position, the tape and your own numbers, made while the trade is open.").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted)
-                Button { Task { await aiRequest(p) } } label: { Label(aiBusy ? "Asking…" : "Suggest stop and target", systemImage: "sparkles") }.font(Brand.text(14, relativeTo: .subheadline)).disabled(aiBusy)
+                Button { Task { await aiRequest(p) } } label: { Label(aiBusy ? "Asking…" : "Suggest stop and target", systemImage: "sparkles") }.font(Brand.text(14, relativeTo: .subheadline)).buttonStyle(.tap).disabled(aiBusy)
                     .accessibilityIdentifier("suggest-levels")
             }
             if let e = p.ai?.error, !e.isEmpty { Text("The last attempt failed: \(e)").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.negText) }
@@ -75,8 +75,9 @@ struct PositionDetailView: View {
         ScrollView {
             if let p = position, let t = client.today {
                 VStack(alignment: .leading, spacing: 12) {
+                    StaleBanner(client.todayAsOf)
                     Card {
-                        HStack {
+                        AdaptiveRow {
                             Text(p.symbol).font(Brand.text(22, weight: .semibold, relativeTo: .title2))
                             Pill.direction(p.direction)
                             if p.setLegs.count > 1 { Pill("\(p.setLegs.count) legs", .group) }
@@ -98,7 +99,7 @@ struct PositionDetailView: View {
                                 .init(label: "stop", value: Formatting.price(p.stop, tickSize: p.tickSize), color: p.beyondStop ? Brand.negText : nil),
                                 .init(label: "risk", value: Formatting.money(p.risk.map { -$0 }), color: Brand.negText),
                                 .init(label: "target", value: Formatting.price(p.target, tickSize: p.tickSize)),
-                                .init(label: "R:R", value: p.rewardRisk.map { String(format: "%.1f", $0) } ?? "—"),
+                                .init(label: "R:R", value: Formatting.ratio(p.rewardRisk)),
                             ])
                             if p.beyondStop {
                                 Text("Price is through the stop.").font(Brand.text(13, weight: .medium, relativeTo: .footnote)).foregroundStyle(Brand.negText)
@@ -110,7 +111,7 @@ struct PositionDetailView: View {
                         } else {
                             Text("No stop on this position.").font(Brand.text(15, relativeTo: .body)).foregroundStyle(Brand.warnText)
                         }
-                        Button { editing = true } label: { Label(p.hasPlan ? "Edit the plan" : "Set stop and target", systemImage: "pencil") }.font(Brand.text(14, relativeTo: .subheadline))
+                        Button { editing = true } label: { Label(p.hasPlan ? "Edit the plan" : "Set stop and target", systemImage: "pencil") }.font(Brand.text(14, relativeTo: .subheadline)).buttonStyle(.tap)
                     }
                     if client.aiReady || p.ai?.levels != nil {
                         aiCard(p)
@@ -118,7 +119,7 @@ struct PositionDetailView: View {
                     Card {
                         CardTitle("Fills this cycle", trailing: p.addedFills > 0 ? "scaled in ×\(p.addedFills)" : "")
                         ForEach(Array(p.cycleFills.enumerated()), id: \.offset) { _, f in
-                            HStack {
+                            AdaptiveRow {
                                 Text(Formatting.clock(f.time, tz: t.tz)).font(Brand.mono(12)).foregroundStyle(Brand.fgMuted)
                                 Pill(f.side.rawValue, f.side == .buy ? .info : .warn)
                                 Text(Formatting.qty(f.qty)).font(Brand.mono(13))
@@ -135,7 +136,7 @@ struct PositionDetailView: View {
                             CardTitle("Copied decision", trailing: "\(p.setLegs.count) accounts")
                             ForEach(t.positions.filter { $0.symbol == p.symbol && p.setLegs.contains($0.accountId) }) { leg in
                                 NavigationLink(value: Route.position(account: leg.accountId, symbol: leg.symbol)) {
-                                    HStack {
+                                    AdaptiveRow {
                                         Text(leg.accountLabel).font(Brand.text(13, relativeTo: .footnote)).lineLimit(1)
                                         Spacer()
                                         Text("\(Formatting.qty(leg.qty)) @ \(Formatting.price(leg.avgEntry, tickSize: leg.tickSize))").font(Brand.mono(12)).foregroundStyle(Brand.fgMuted)
@@ -151,7 +152,7 @@ struct PositionDetailView: View {
                 }
                 .padding(16)
             } else if client.today == nil {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+                LoadState(error: client.lastError)
             } else {
                 ContentUnavailableView("Position closed", systemImage: "checkmark.circle", description: Text("\(symbol) is no longer open on this account. Its trade is in the log."))
             }
@@ -159,6 +160,7 @@ struct PositionDetailView: View {
         .background(Brand.bg)
         .navigationTitle(symbol)
         .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await client.refreshToday(refresh: true) }
         .sheet(isPresented: $editing) {
             if let p = position { PositionPlanEditView(position: p) }
         }
