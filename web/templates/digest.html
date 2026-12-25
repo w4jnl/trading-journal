@@ -54,7 +54,7 @@
     <div class="card-title">Coach over the week</div>
     {{if .Coach}}
     <table class="digest-table">
-      <thead><tr><th>Finding</th><th class="tabular">Days</th><th class="tabular">Times</th></tr></thead>
+      <thead><tr><th scope="col">Finding</th><th scope="col" class="tabular">Days</th><th scope="col" class="tabular">Times</th></tr></thead>
       <tbody>{{range .Coach}}{{$f := .}}<tr><td><span class="digest-dot digest-dot--{{.Severity}}" title="{{if eq .Severity "warn"}}Reads as a mistake{{else}}Worth a look{{end}}"></span>{{.Title}}{{with .Label}}{{if ne .Name $f.Title}} <span class="muted">· {{.Name}}</span>{{end}}{{end}}</td><td class="tabular num">{{.Days}}</td><td class="tabular num">{{.Count}}</td></tr>{{end}}</tbody>
     </table>
     {{else}}<p class="muted digest-empty">Nothing flagged on any day.</p>{{end}}
@@ -63,7 +63,7 @@
     <div class="card-title">Day plans · <span class="num">{{.Plan.Planned}}</span> of <span class="num">{{.Plan.TradingDays}}</span> days{{if .Plan.WrittenLate}} <span class="pill plan-late">{{.Plan.WrittenLate}} written after the first trade</span>{{end}}</div>
     {{if .Plan.Rules}}
     <table class="digest-table">
-      <thead><tr><th>Rule</th><th class="tabular">Held</th></tr></thead>
+      <thead><tr><th scope="col">Rule</th><th scope="col" class="tabular">Held</th></tr></thead>
       <tbody>{{range .Plan.Rules}}<tr><td>{{.Name}}</td><td class="tabular num {{if lt .Held .Total}}pnl-neg{{else}}pnl-pos{{end}}">{{.Held}} / {{.Total}}</td></tr>{{end}}</tbody>
     </table>
     {{else}}<p class="muted digest-empty">{{if .Plan.Planned}}The plans had no rules to check.{{else}}Write a plan on the day's journal page to see how it held.{{end}}</p>{{end}}
@@ -90,7 +90,7 @@
 {{define "digest_buckets"}}
 {{if .}}
 <div class="table-scroll"><table>
-  <thead><tr><th>Group</th><th class="tabular">Decisions</th><th>W/L</th><th class="tabular">Net</th></tr></thead>
+  <thead><tr><th scope="col">Group</th><th scope="col" class="tabular">Decisions</th><th scope="col">W/L</th><th scope="col" class="tabular">Net</th></tr></thead>
   <tbody>{{range .}}<tr><td><code>{{.Key}}</code></td><td class="tabular num">{{.Trades}}</td><td><span class="pnl-pos num">{{.Wins}}</span><span class="muted">/</span><span class="pnl-neg num">{{.Losses}}</span></td><td class="tabular num {{pnlSign .Net}}">{{printf "%.2f" .Net}}</td></tr>{{end}}</tbody>
 </table></div>
 {{else}}<p class="muted digest-empty">None this week.</p>{{end}}

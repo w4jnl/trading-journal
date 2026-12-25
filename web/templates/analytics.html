@@ -226,7 +226,7 @@
 <div class="table-scroll">
   <table>
     <thead>
-      <tr><th>Group</th><th class="tabular">Trades</th><th>W/L</th><th class="tabular">Net P&amp;L</th><th class="tabular">Best</th><th class="tabular">Worst</th></tr>
+      <tr><th scope="col">Group</th><th scope="col" class="tabular">Trades</th><th scope="col">W/L</th><th scope="col" class="tabular">Net P&amp;L</th><th scope="col" class="tabular">Best</th><th scope="col" class="tabular">Worst</th></tr>
     </thead>
     <tbody>
       {{range $buckets}}
@@ -413,7 +413,7 @@
   <div class="card-title">Playbook compliance <span class="muted" style="font-weight: 400; font-size: 11px;">· trades whose note carries a strategy with a checklist</span></div>
   <div class="table-scroll">
     <table>
-      <thead><tr><th>Strategy</th><th class="tabular">Trades</th><th class="tabular" title="Mean share of the checklist ticked">Rules ticked</th><th class="tabular" title="Trades with every rule ticked">All rules</th><th class="tabular">Net, all rules</th><th class="tabular">Net, rules missed</th></tr></thead>
+      <thead><tr><th scope="col">Strategy</th><th scope="col" class="tabular">Trades</th><th scope="col" class="tabular" title="Mean share of the checklist ticked">Rules ticked</th><th scope="col" class="tabular" title="Trades with every rule ticked">All rules</th><th scope="col" class="tabular">Net, all rules</th><th scope="col" class="tabular">Net, rules missed</th></tr></thead>
       <tbody>
       {{range $.Compliance}}
         <tr>

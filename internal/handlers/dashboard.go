@@ -180,6 +180,7 @@ func (h *Handlers) DashboardPage(w http.ResponseWriter, r *http.Request) {
 		"NavActive":     "dashboard",
 		"OpenPositions": h.openPositionRows(ctx, openPositions),
 		"BackHref":      validBackHref(r),
+		"PageURL":       pageURL(r),
 		"Stats":         stats,
 		"Equity":        equity,
 		"DateLabel":     stats.Date.Format("Mon, 2 Jan 2006"),

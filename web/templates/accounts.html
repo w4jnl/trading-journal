@@ -137,15 +137,15 @@
            active one shows its direction and flips on click. Accounts to
            confirm stay first and retired ones last whatever the sort. */}}
       <tr>
-        <th>Source / Ref</th>
+        <th scope="col">Source / Ref</th>
         {{template "accounts_sort_th" (dict "Label" "Name" "Col" "name" "Sort" .Sort "Dir" .Dir "Refs" .SortRefs)}}
-        <th>Firm</th>
-        <th>Type</th>
-        <th>Curr</th>
+        <th scope="col">Firm</th>
+        <th scope="col">Type</th>
+        <th scope="col">Curr</th>
         {{template "accounts_sort_th" (dict "Label" "Balance" "Col" "balance" "Sort" .Sort "Dir" .Dir "Refs" .SortRefs)}}
         {{template "accounts_sort_th" (dict "Label" "Last fill" "Col" "last" "Sort" .Sort "Dir" .Dir "Refs" .SortRefs)}}
-        <th>Active</th>
-        <th>Status</th>
+        <th scope="col">Active</th>
+        <th scope="col">Status</th>
       </tr>
     </thead>
     <tbody>
@@ -517,7 +517,7 @@
      plus the page's Sort / Dir / Refs. */}}
 {{define "accounts_sort_th"}}
 {{- $active := eq .Sort .Col -}}
-<th{{if $active}} class="sorted" aria-sort="{{if eq .Dir "asc"}}ascending{{else}}descending{{end}}"{{end}}>
+<th scope="col"{{if $active}} class="sorted" aria-sort="{{if eq .Dir "asc"}}ascending{{else}}descending{{end}}"{{end}}>
   <a class="sort-link" href="{{index .Refs .Col}}" title="Sort by {{.Label}}">{{.Label}}{{if $active}}<span class="sort-arrow" aria-hidden="true">{{if eq .Dir "asc"}}▲{{else}}▼{{end}}</span>{{end}}</a>
 </th>
 {{end}}

@@ -547,12 +547,12 @@
   {{if .IbkrGateways}}
   <table style="font-size: 12px; margin: 10px 0;">
     <thead><tr>
-      <th style="text-align:left; padding-right:12px;">Gateway</th>
-      <th style="text-align:left; padding-right:12px;">URL</th>
-      <th style="text-align:left; padding-right:12px;">Status</th>
-      <th style="text-align:left; padding-right:12px;">Accounts</th>
-      <th style="text-align:left; padding-right:12px;">Last poll</th>
-      <th></th>
+      <th scope="col" style="text-align:left; padding-right:12px;">Gateway</th>
+      <th scope="col" style="text-align:left; padding-right:12px;">URL</th>
+      <th scope="col" style="text-align:left; padding-right:12px;">Status</th>
+      <th scope="col" style="text-align:left; padding-right:12px;">Accounts</th>
+      <th scope="col" style="text-align:left; padding-right:12px;">Last poll</th>
+      <th scope="col"><span class="sr-only">Actions</span></th>
     </tr></thead>
     <tbody>
       {{range .IbkrGateways}}
@@ -635,7 +635,7 @@
   <div class="table-scroll mt-8">
     <table>
       <thead>
-        <tr><th>App</th><th>Sends you back to</th><th>Authorized</th><th>Last used</th><th>Status</th><th></th></tr>
+        <tr><th scope="col">App</th><th scope="col">Sends you back to</th><th scope="col">Authorized</th><th scope="col">Last used</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
       </thead>
       <tbody>
       {{range .OAuthGrants}}
@@ -697,7 +697,7 @@
   {{if .DeviceKeys}}
   <div class="table-scroll mt-8">
     <table>
-      <thead><tr><th>Phone</th><th>Paired</th><th>Last seen</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th scope="col">Phone</th><th scope="col">Paired</th><th scope="col">Last seen</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>
       {{range .DeviceKeys}}
         <tr>
@@ -751,7 +751,7 @@
   <div class="table-scroll mt-8">
     <table>
       <thead>
-        <tr><th>Name</th><th>Prefix</th><th>Created</th><th>Last used</th><th>Status</th><th></th></tr>
+        <tr><th scope="col">Name</th><th scope="col">Prefix</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
       </thead>
       <tbody>
       {{range .Keys}}

@@ -13,6 +13,10 @@ built against it carries the same marketing version.
 - Every account an import creates waits for your Confirm: its type is a guess. IBKR and AMP accounts start as Live instead of Prop · Eval, so their equity is no longer counted with the evaluations. Accounts that exist already keep their type.
 - A MotiveWave export without the Order ID column is refused when it covers a period that already has fills from e-mail; it used to double them.
 - Deleting an account takes its legs out of the copy sets at once.
+- A lesson stays open until you mark it learned. It used to drop off the open list, the plan and the nudges after 30 days, unread.
+- A closed trade with no commission rate says "no rate" instead of a dash, since its net is then its gross.
+- The stop and target lab says when an instrument has no tick size and its steps are fixed ones.
+- "All lessons" and the coach's trade links bring you back to the page and filters you left.
 - Pages and the API no longer wait behind an import, a broker sync or the nightly backup for their reads.
 - A user folder made in `imports/inbox/` while the server runs, or a user created after their folder, is picked up within a minute.
 - Stopping the server finishes the import it is in and leaves waiting files in the inbox, where they used to land in `failed/` with "context canceled"; an open phone connection no longer uses up the time the AI reviews need to finish.
