@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -142,14 +143,15 @@ func (h *Handlers) registerMCPTools(s *mcpserver.MCPServer) {
 	addTool(s, mcpgo.NewTool("list_journal",
 		mcpgo.WithReadOnlyHintAnnotation(true),
 		mcpgo.WithDescription("List the caller's journal entries (summary rows) for a day or range, optionally filtered by scope, tag, or a review label (mistake / emotion key; mistake=none means no mistake logged). Rows carry their labels. Newest first."),
-		mcpgo.WithString("day", mcpgo.Description("Single day YYYY-MM-DD; sets from=to=day.")),
-		mcpgo.WithString("from", mcpgo.Description("Range start YYYY-MM-DD (inclusive).")),
-		mcpgo.WithString("to", mcpgo.Description("Range end YYYY-MM-DD (inclusive).")),
+		mcpgo.WithString("day", mcpgo.Description("Single day: YYYY-MM-DD or today|yesterday|last; sets from=to=day.")),
+		mcpgo.WithString("from", mcpgo.Description("Range start YYYY-MM-DD or today|yesterday|last (inclusive).")),
+		mcpgo.WithString("to", mcpgo.Description("Range end YYYY-MM-DD or today|yesterday|last (inclusive).")),
 		mcpgo.WithString("scope", mcpgo.Enum("day", "week", "trade", "group")),
 		mcpgo.WithString("tag", mcpgo.Enum("good", "neutral", "bad", "untagged")),
 		mcpgo.WithString("mistake", mcpgo.Description("Only entries carrying this mistake key, or none.")),
 		mcpgo.WithString("emotion", mcpgo.Description("Only entries carrying this emotion key.")),
-		mcpgo.WithNumber("limit", mcpgo.Description("Max rows; default 100."), mcpgo.DefaultNumber(100)),
+		mcpgo.WithNumber("limit", mcpgo.Description("Rows per call; default 100, at most 500."), mcpgo.DefaultNumber(100)),
+		mcpgo.WithNumber("offset", mcpgo.Description("Rows to skip, to read on after a full page (page.count equal to page.limit); default 0.")),
 	), h.mcpListJournal)
 
 	addTool(s, mcpgo.NewTool("get_journal_entry",
@@ -329,50 +331,47 @@ func (h *Handlers) mcpServerInfo(ctx context.Context, _ mcpgo.CallToolRequest) (
 }
 
 func (h *Handlers) mcpListTrades(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
+	f := tradeFilters{Page: max(req.GetInt("page", 1), 1), SymbolRoot: mcpOptString(req, "symbolRoot")}
+	for _, e := range []struct {
+		key     string
+		into    **string
+		allowed []string
+	}{
+		{"direction", &f.Direction, []string{"long", "short"}},
+		{"outcome", &f.Outcome, []string{"win", "loss", "breakeven"}},
+		{"risk", &f.Risk, []string{"planned", "past-stop"}},
+	} {
+		v, err := mcpEnum(req, e.key, e.allowed...)
+		if err != nil {
+			return mcpgo.NewToolResultError(err.Error()), nil
+		}
+		if v != "" {
+			*e.into = &v
+		}
+	}
+	from, to, err := h.mcpDays(ctx, req)
+	if err != nil {
+		return mcpgo.NewToolResultError(err.Error()), nil
+	}
+	if from != nil {
+		u := from.UTC()
+		f.From = &u
+	}
+	if to != nil {
+		u := to.UTC()
+		f.To = &u
+	}
 	h.syncForAPIRead(ctx, req.GetBool("refresh", false))
-	f := tradeFilters{Page: req.GetInt("page", 1)}
-	if f.Page < 1 {
-		f.Page = 1
-	}
-	if v := mcpOptString(req, "symbolRoot"); v != nil {
-		f.SymbolRoot = v
-	}
-	if v := req.GetString("direction", ""); v == "long" || v == "short" {
-		f.Direction = &v
-	}
-	if v := req.GetString("outcome", ""); v == "win" || v == "loss" || v == "breakeven" {
-		f.Outcome = &v
-	}
-	if v := req.GetString("risk", ""); v == "planned" || v == "past-stop" {
-		f.Risk = &v
-	}
-	from, to := h.mcpDateRange(ctx, req)
-	f.From, f.To = from, to
 	if v := mcpOptInt(req, "accountId"); v != nil {
 		f.Account = accountFilter{Active: true, AccountIDs: []int64{*v}}
 	}
 	f.IncludeRetired = req.GetBool("includeRetired", false)
 
-	rows, err := listTradesFiltered(ctx, h.DB, f)
+	out, err := h.tradesPage(ctx, f)
 	if err != nil {
 		return mcpgo.NewToolResultError("could not list trades"), nil
 	}
-	total, err := countTradesFiltered(ctx, h.DB, f)
-	if err != nil {
-		return mcpgo.NewToolResultError("could not count trades"), nil
-	}
-	items := make([]apiTradeRow, 0, len(rows))
-	for _, t := range rows {
-		items = append(items, apiTradeRowFrom(t))
-	}
-	pages := int((total + tradesPageSize - 1) / tradesPageSize)
-	if pages < 1 {
-		pages = 1
-	}
-	return mcpJSON(map[string]any{
-		"items": items,
-		"page":  map[string]any{"page": f.Page, "pageSize": tradesPageSize, "pages": pages, "total": total},
-	})
+	return mcpJSON(out)
 }
 
 func (h *Handlers) mcpGetDailyStats(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
@@ -420,11 +419,11 @@ func (h *Handlers) mcpGetAnalyticsSummary(ctx context.Context, req mcpgo.CallToo
 }
 
 func (h *Handlers) mcpGetTrade(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
-	id, err := req.RequireInt("id")
+	id, err := mcpID(req, "id", "tradeId", "a trade id, from list_trades")
 	if err != nil {
-		return mcpgo.NewToolResultError("id is required"), nil
+		return mcpgo.NewToolResultError(err.Error()), nil
 	}
-	d, err := h.tradeDetail(ctx, int64(id))
+	d, err := h.tradeDetail(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return mcpgo.NewToolResultError("trade not found"), nil
 	}
@@ -437,40 +436,50 @@ func (h *Handlers) mcpGetTrade(ctx context.Context, req mcpgo.CallToolRequest) (
 func (h *Handlers) mcpListJournal(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
 	tz := h.localTZ()
 	f := newJournalFilters()
-	if from, to := mcpDateRangeTZ(req, tz); from != nil {
-		f.from, f.to = from, to
+	fail := func(err error) (*mcpgo.CallToolResult, error) { return mcpgo.NewToolResultError(err.Error()), nil }
+	var err error
+	if f.from, f.to, err = h.mcpDays(ctx, req); err != nil {
+		return fail(err)
 	}
-	if v := req.GetString("mistake", ""); v != "" {
-		f.addLabelFilter(journal.KindMistake, v)
+	for _, l := range []struct{ kind, key string }{{journal.KindMistake, "mistake"}, {journal.KindEmotion, "emotion"}} {
+		v := strings.ToLower(strings.TrimSpace(req.GetString(l.key, "")))
+		if v == "" {
+			continue
+		}
+		if !(l.key == "mistake" && v == "none") && !journal.ValidLabel(l.kind, v) {
+			return fail(badInput("unknown %s %q; add_labels lists the keys", l.key, v))
+		}
+		f.addLabelFilter(l.kind, v)
 	}
-	if v := req.GetString("emotion", ""); v != "" {
-		f.addLabelFilter(journal.KindEmotion, v)
+	scope, err := mcpEnum(req, "scope", "day", "week", "trade", "group")
+	if err != nil {
+		return fail(err)
 	}
-	if v := req.GetString("scope", ""); v != "" {
-		f.scopes = []string{v}
-		f.scopeSet[v] = true
+	if scope != "" {
+		f.scopes, f.scopeSet[scope] = []string{scope}, true
 	}
-	if v := req.GetString("tag", ""); v != "" {
-		f.tags = []string{v}
-		f.tagSet[v] = true
+	tag, err := mcpEnum(req, "tag", "good", "neutral", "bad", "untagged")
+	if err != nil {
+		return fail(err)
 	}
-	limit := req.GetInt("limit", 100)
-	if limit < 1 || limit > 500 {
-		limit = 100
+	if tag != "" {
+		f.tags, f.tagSet[tag] = []string{tag}, true
 	}
-	items, err := h.journalListItems(ctx, f, 0, limit, tz)
+	limit := min(max(req.GetInt("limit", 100), 1), 500)
+	offset := max(req.GetInt("offset", 0), 0)
+	items, err := h.journalListItems(ctx, f, offset, limit, tz)
 	if err != nil {
 		return mcpgo.NewToolResultError("could not list journal"), nil
 	}
-	return mcpJSON(map[string]any{"items": items})
+	return mcpJSON(map[string]any{"items": items, "page": map[string]int{"limit": limit, "offset": offset, "count": len(items)}})
 }
 
 func (h *Handlers) mcpGetJournalEntry(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
-	id, err := req.RequireInt("id")
+	id, err := mcpID(req, "id", "entryId", "a journal entry id, from list_journal or prepare_day")
 	if err != nil {
-		return mcpgo.NewToolResultError("id is required"), nil
+		return mcpgo.NewToolResultError(err.Error()), nil
 	}
-	e, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: int64(id), UserID: userIDPtr(ctx)})
+	e, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(ctx)})
 	if errors.Is(err, sql.ErrNoRows) {
 		return mcpgo.NewToolResultError("entry not found"), nil
 	}
@@ -497,11 +506,11 @@ func (h *Handlers) mcpListStrategies(ctx context.Context, _ mcpgo.CallToolReques
 }
 
 func (h *Handlers) mcpGetStrategy(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
-	id, err := req.RequireInt("id")
+	id, err := mcpID(req, "id", "strategyId", "a strategy id, from list_strategies")
 	if err != nil {
-		return mcpgo.NewToolResultError("id is required"), nil
+		return mcpgo.NewToolResultError(err.Error()), nil
 	}
-	s, err := h.Queries.GetStrategy(ctx, models.GetStrategyParams{ID: int64(id), UserID: userID(ctx)})
+	s, err := h.rq().GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: userID(ctx)})
 	if err != nil {
 		return mcpgo.NewToolResultError("strategy not found"), nil
 	}
@@ -582,7 +591,7 @@ func (h *Handlers) mcpCreateJournalEntry(ctx context.Context, req mcpgo.CallTool
 func (h *Handlers) mcpAssignStrategy(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
 	eid, err := req.RequireInt("entryId")
 	if err != nil {
-		return mcpgo.NewToolResultError("entryId is required"), nil
+		return mcpgo.NewToolResultError("entryId is required: a journal entry id, from list_journal or prepare_day (not a trade id)"), nil
 	}
 	sid, err := req.RequireInt("strategyId")
 	if err != nil {
@@ -598,7 +607,7 @@ func (h *Handlers) mcpAssignStrategy(ctx context.Context, req mcpgo.CallToolRequ
 func (h *Handlers) mcpSetTag(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
 	eid, err := req.RequireInt("entryId")
 	if err != nil {
-		return mcpgo.NewToolResultError("entryId is required"), nil
+		return mcpgo.NewToolResultError("entryId is required: a journal entry id, from list_journal or prepare_day (not a trade id)"), nil
 	}
 	tag, err := req.RequireString("tag")
 	if err != nil {
@@ -614,7 +623,7 @@ func (h *Handlers) mcpSetTag(ctx context.Context, req mcpgo.CallToolRequest) (*m
 func (h *Handlers) mcpAddLabels(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
 	eid, err := req.RequireInt("entryId")
 	if err != nil {
-		return mcpgo.NewToolResultError("entryId is required"), nil
+		return mcpgo.NewToolResultError("entryId is required: a journal entry id, from list_journal or prepare_day (not a trade id)"), nil
 	}
 	mistakes, emotions := mcpStringSlice(req, "mistakes"), mcpStringSlice(req, "emotions")
 	if len(mistakes) == 0 && len(emotions) == 0 {
@@ -633,7 +642,7 @@ func (h *Handlers) mcpAddLabels(ctx context.Context, req mcpgo.CallToolRequest) 
 func (h *Handlers) mcpAppendNote(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
 	id, err := req.RequireInt("entryId")
 	if err != nil {
-		return mcpgo.NewToolResultError("entryId is required"), nil
+		return mcpgo.NewToolResultError("entryId is required: a journal entry id, from list_journal or prepare_day (not a trade id)"), nil
 	}
 	note := strings.TrimSpace(req.GetString("note", ""))
 	if note == "" {
@@ -743,46 +752,66 @@ func toInt64(v any) (int64, bool) {
 	return 0, false
 }
 
-// mcpDateRange parses day/from/to (YYYY-MM-DD, UTC) into a trade-filter window
-// (to is exclusive +24h), mirroring parseTradeFilters.
-// mcpDateRange is the trades-filter variant: day/from/to (keywords resolved)
-// are trading-tz calendar days, converted to UTC instants because
-// trades.exit_time is stored in UTC and compared as text - so "today" means
-// the trading day, not the UTC day, and matches get_daily_stats.
-func (h *Handlers) mcpDateRange(ctx context.Context, req mcpgo.CallToolRequest) (from, to *time.Time) {
+// mcpDays reads day / from / to as trading-timezone midnights, the end one
+// day past the last. The keywords today, yesterday and last work everywhere;
+// anything else that is no date is an error, not "no filter": a list of the
+// whole log would read like the answer.
+func (h *Handlers) mcpDays(ctx context.Context, req mcpgo.CallToolRequest) (from, toExclusive *time.Time, err error) {
 	tz := h.localTZ()
-	fromStr := req.GetString("from", "")
-	toStr := req.GetString("to", "")
+	fromStr, toStr := req.GetString("from", ""), req.GetString("to", "")
 	if day := req.GetString("day", ""); day != "" {
 		fromStr, toStr = day, day
 	}
-	if t, err := time.ParseInLocation("2006-01-02", h.resolveDayKeyword(ctx, fromStr, tz), tz); err == nil {
-		u := t.UTC()
-		from = &u
+	parse := func(name, v string) (*time.Time, error) {
+		if strings.TrimSpace(v) == "" {
+			return nil, nil
+		}
+		t, err := time.ParseInLocation("2006-01-02", h.resolveDayKeyword(ctx, v, tz), tz)
+		if err != nil {
+			return nil, badInput("bad %s %q; expected YYYY-MM-DD, today, yesterday or last", name, v)
+		}
+		return &t, nil
 	}
-	if t, err := time.ParseInLocation("2006-01-02", h.resolveDayKeyword(ctx, toStr, tz), tz); err == nil {
-		u := t.AddDate(0, 0, 1).UTC() // inclusive upper bound
-		to = &u
+	if from, err = parse("from", fromStr); err != nil {
+		return nil, nil, err
 	}
-	return from, to
+	to, err := parse("to", toStr)
+	if err != nil {
+		return nil, nil, err
+	}
+	if to != nil {
+		if from != nil && to.Before(*from) {
+			return nil, nil, badInput("to is before from")
+		}
+		end := to.AddDate(0, 0, 1)
+		toExclusive = &end
+	}
+	return from, toExclusive, nil
 }
 
-// mcpDateRangeTZ is the journal-filter variant: dates are parsed in the trading
-// tz and `to` is the inclusive day +24h, mirroring parseJournalFilters.
-func mcpDateRangeTZ(req mcpgo.CallToolRequest, tz *time.Location) (from, to *time.Time) {
-	fromStr := req.GetString("from", "")
-	toStr := req.GetString("to", "")
-	if day := req.GetString("day", ""); day != "" {
-		fromStr, toStr = day, day
+// mcpEnum reads an optional argument that must be one of allowed.
+func mcpEnum(req mcpgo.CallToolRequest, key string, allowed ...string) (string, error) {
+	v := strings.TrimSpace(req.GetString(key, ""))
+	if v == "" || slices.Contains(allowed, v) {
+		return v, nil
 	}
-	if t, err := time.ParseInLocation("2006-01-02", fromStr, tz); err == nil {
-		from = &t
+	return "", badInput("bad %s %q; expected %s", key, v, strings.Join(allowed, ", "))
+}
+
+// mcpID reads a required id. alias is the name the same id goes by in the
+// other tools (get_trade takes id, get_chart_image takes tradeId); it is
+// accepted because it names the namespace. A bare id is never accepted where
+// a named one is asked for: it could belong to anything.
+func mcpID(req mcpgo.CallToolRequest, name, alias, from string) (int64, error) {
+	for _, key := range []string{name, alias} {
+		if key == "" {
+			continue
+		}
+		if v := mcpOptInt(req, key); v != nil {
+			return *v, nil
+		}
 	}
-	if t, err := time.ParseInLocation("2006-01-02", toStr, tz); err == nil {
-		t = t.AddDate(0, 0, 1)
-		to = &t
-	}
-	return from, to
+	return 0, badInput("%s is required: %s", name, from)
 }
 
 // mcpImageSchema is one inline image of create_strategy / update_strategy.

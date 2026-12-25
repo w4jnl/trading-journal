@@ -79,7 +79,7 @@ func TestTradeSheetMeasuresExcursion(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("list: %v (%d rows)", err, len(rows))
 	}
-	if r := apiTradeRowFrom(rows[0]); r.Mfe == nil || *r.Mfe != 500 || r.ExitEfficiency == nil || *r.ExitEfficiency != 0.8 {
+	if r := apiTradeRowFrom(rows[0], nil); r.Mfe == nil || *r.Mfe != 500 || r.ExitEfficiency == nil || *r.ExitEfficiency != 0.8 {
 		t.Errorf("api list row excursion fields: %+v", r)
 	}
 }

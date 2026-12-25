@@ -63,7 +63,7 @@ func apiAccountBalanceFrom(b AccountBalance, tz *time.Location) *apiAccountBalan
 	if !b.Known {
 		return nil
 	}
-	out := &apiAccountBalance{Balance: b.Balance, AsOf: b.AsOf.In(tz).Format("2006-01-02"), AnchorDate: b.LatestDate.In(tz).Format("2006-01-02"),
+	out := &apiAccountBalance{Balance: roundMoney(b.Balance), AsOf: b.AsOf.In(tz).Format("2006-01-02"), AnchorDate: b.LatestDate.In(tz).Format("2006-01-02"),
 		UnchangedSinceAnchor: b.HasNoChange, Anchors: make([]apiBalanceAnchor, 0, len(b.Anchors))}
 	for _, a := range b.Anchors {
 		out.Anchors = append(out.Anchors, apiBalanceAnchor{ID: a.ID, Date: a.AnchorDate.In(tz).Format("2006-01-02"), Balance: a.Balance, Note: a.Note})
@@ -126,6 +126,7 @@ func (h *Handlers) apiAccountFrom(a models.Account, balances map[int64]AccountBa
 		out.Balance = apiAccountBalanceFrom(b, tz)
 	}
 	if n, ok := dayNet[a.ID]; ok {
+		n = roundMoney(n)
 		out.DayNet = &n
 	}
 	return out
@@ -219,21 +220,21 @@ func (h *Handlers) APIEquity(w http.ResponseWriter, r *http.Request) {
 	}
 	series := make([]map[string]any, 0, len(xs))
 	for i := range xs {
-		series = append(series, map[string]any{"date": time.Unix(xs[i], 0).In(tz).Format("2006-01-02"), "equity": ys[i]})
+		series = append(series, map[string]any{"date": time.Unix(xs[i], 0).In(tz).Format("2006-01-02"), "equity": roundMoney(ys[i])})
 	}
 	types := make([]map[string]any, 0, len(byType))
 	for _, t := range byType {
-		types = append(types, map[string]any{"type": t.Type, "label": t.Label, "total": t.Total, "accounts": t.Accounts})
+		types = append(types, map[string]any{"type": t.Type, "label": t.Label, "total": roundMoney(t.Total), "accounts": t.Accounts})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"asOf":      today.Format("2006-01-02"),
-		"equityNow": equityNow,
+		"equityNow": roundMoney(equityNow),
 		"byType":    types,
 		"included":  included,
 		"excluded":  excluded,
 		"series":    series,
 		"drawdown":  computeDrawdown(trades),
-		"dayChange": dayChange,
+		"dayChange": roundMoney(dayChange),
 	})
 }
 

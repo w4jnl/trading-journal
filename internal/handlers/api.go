@@ -226,7 +226,7 @@ func apiTradesFrom(trades []linkedTrade) []apiTrade {
 }
 
 func apiSummaryFrom(s GroupSummary) apiSummary {
-	return apiSummary{Trades: s.N, Net: s.Net, Gross: s.Gross, Commission: s.Commission, Wins: s.Wins, Losses: s.Losses}
+	return apiSummary{Trades: s.N, Net: roundMoney(s.Net), Gross: roundMoney(s.Gross), Commission: roundMoney(s.Commission), Wins: s.Wins, Losses: s.Losses}
 }
 
 // attachmentRefRe matches the /journal/attachments/{id} URLs embedded in journal

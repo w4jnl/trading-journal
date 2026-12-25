@@ -111,15 +111,20 @@ that revokes the key.
 - **Single resources** are returned as a bare object. **Lists** are
   `{"items": [...]}` plus a `page` object - offset-based on the journal
   list (`{"limit", "offset", "count"}`), page-based on the trades list
-  (`{"page", "pageSize", "pages", "total"}`).
+  (`{"page", "pageSize", "pages", "total"}`, which also says where the page
+  lies as `limit`, `offset` and `count`).
+- **Numbers** are rounded where they leave the server: money to cents,
+  ratios to four decimals, average prices to eight.
 - **Date ranges.** `from` / `to` are `YYYY-MM-DD` calendar dates in the
   trading timezone, **inclusive** on both ends, and the stats and trades
   endpoints also accept the keywords **`today`**, **`yesterday`** and
   **`last`** (the last trading day before today), resolved server-side in
   the trading timezone - so a client (or a model) never has to know today's
-  date in that zone. `day=X` is shorthand for `from=X&to=X`. The stats
-  endpoint rejects a malformed or inverted range with `400`; the list
-  endpoints ignore junk dates.
+  date in that zone. `day=X` is shorthand for `from=X&to=X`. A malformed
+  or inverted range is a `400`, on the lists too.
+- **A filter value the server does not know is a `400`** that names it
+  (`bad direction "sideways"; expected long, short`), never an unfiltered
+  list. (Until 2.31 the trades and journal lists dropped it silently.)
 - **`refresh=1`** on the stats and trades endpoints pulls the latest fills
   from the brokers first and waits for them (bounded, ~15 s) before
   answering - use it for intraday "how am I doing today" reads. Without it a
@@ -921,6 +926,7 @@ Query parameters (all optional):
 | `from` | `YYYY-MM-DD` \| `today` \| `yesterday` \| `last` | inclusive lower bound on the exit day (trading timezone) |
 | `to` | same | inclusive upper bound |
 | `account_id` | integer | one account (`filter=acc:<id>` / `filter=type:<slug>` also work) |
+| `horizon` | `scalp` \| `intraday` \| `swing` \| `long-term` | by how long the trade was on |
 | `page` | integer | 1-based; default `1` |
 | `sort` | `entry` \| `exit` \| `account` \| `symbol` \| `dir` \| `duration` \| `qty` \| `entryp` \| `exitp` \| `gross` \| `comm` \| `net` \| `r` | order of the list; default newest entry first |
 | `dir` | `asc` \| `desc` | with `sort`; each column has its natural default |
@@ -934,17 +940,19 @@ Query parameters (all optional):
     {
       "id": 4412, "accountId": 7, "account": "APEX-100001-28", "firm": "apex",
       "symbol": "MESM6", "symbolRoot": "MES", "direction": "long", "qty": 3,
-      "entryPrice": 7410.25, "exitPrice": 7423.50,
+      "entryPrice": 7410.25, "exitPrice": 7423.50, "tickSize": 0.25,
+      "plannedStop": 7405, "plannedRisk": 78.75, "plannedTarget": 7425, "r": 0.4229,
       "entryTime": "2026-05-18T14:32:11Z", "exitTime": "2026-05-18T14:48:02Z",
       "grossPnl": 37.5, "commission": 4.2, "netPnl": 33.3, "status": "closed",
       "retired": false, "hasJournal": true, "journalTag": "good", "groupCount": 1
     }
   ],
-  "page": { "page": 1, "pageSize": 50, "pages": 3, "total": 124 }
+  "page": { "page": 1, "pageSize": 50, "pages": 3, "total": 124, "limit": 50, "offset": 0, "count": 50 }
 }
 ```
 
-P&L fields are `null` for stub instruments (same rule as journal trades).
+P&L fields and `tickSize` are `null` for stub instruments (same rule as journal
+trades). `tickSize` is the price step to format prices with.
 
 ### Trade detail
 
@@ -956,7 +964,8 @@ data. `404` if you don't own it.
 {
   "id": 4412, "accountId": 7, "account": "APEX-100001-28", "firm": "apex",
   "symbol": "MESM6", "symbolRoot": "MES", "direction": "long", "qty": 3,
-  "entryPrice": 7410.25, "exitPrice": 7423.50,
+  "entryPrice": 7410.25, "exitPrice": 7423.50, "tickSize": 0.25,
+  "plannedStop": 7405, "plannedRisk": 78.75, "plannedTarget": 7425, "r": 0.4229,
   "entryTime": "2026-05-18T14:32:11Z", "exitTime": "2026-05-18T14:48:02Z",
   "grossPnl": 37.5, "commission": 4.2, "netPnl": 33.3, "status": "closed",
   "brokerTradeId": null,
