@@ -10,6 +10,7 @@ struct DigestView: View {
     @State private var error: String?
     @State private var asOf: Date?
     @State private var current: String?
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         ScrollView {
@@ -17,10 +18,8 @@ struct DigestView: View {
                 StaleBanner(asOf)
                 if let d = digest {
                     week(d)
-                } else if let error {
-                    ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
                 } else {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+                    LoadState(error: error)
                 }
             }
             .padding(16)
@@ -30,14 +29,14 @@ struct DigestView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(fresh: true) }
         .task(id: current ?? week ?? "") { await load() }
-        .onChange(of: client.version) { _, _ in Task { await load() } }
+        .reloadsOnChange { await load() }
         .reloadsWhenLive(asOf != nil) { await load() }
     }
 
     private func decision(_ d: DigestDecision, label: String) -> some View {
         NavigationLink(value: Route.trade(d.tradeId)) {
-            HStack(spacing: 6) {
-                Text(label).font(Brand.text(11, weight: .medium, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle).frame(width: 40, alignment: .leading)
+            AdaptiveRow(spacing: 6) {
+                Text(label).font(Brand.text(11, weight: .medium, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle).frame(minWidth: 40, alignment: .leading)
                 Text(d.symbolRoot).font(Brand.text(14, weight: .semibold, relativeTo: .subheadline))
                 Pill.direction(d.direction)
                 if d.accounts > 1 { Pill("×\(d.accounts)", .group) }
@@ -53,25 +52,24 @@ struct DigestView: View {
     /// One week: the stepper, the numbers, keep and fix, the decisions, the lessons, the coach, the plans.
     @ViewBuilder private func week(_ d: Digest) -> some View {
         HStack {
-            Button { step(d, -1) } label: { Image(systemName: "chevron.left") }.accessibilityLabel("Previous week")
+            Button { step(d, -1) } label: { Image(systemName: "chevron.left") }.buttonStyle(.tap).accessibilityLabel("Previous week")
             Spacer()
             VStack(spacing: 1) {
                 Text(d.week).font(Brand.text(17, weight: .semibold, relativeTo: .title3))
                 Text("\(Formatting.dayLabel(d.from, tz: client.tz)) – \(Formatting.dayLabel(d.to, tz: client.tz)) · \(d.tradingDays) trading days").font(Brand.text(11, relativeTo: .caption2)).foregroundStyle(Brand.fgMuted)
             }
             Spacer()
-            Button { step(d, 1) } label: { Image(systemName: "chevron.right") }.accessibilityLabel("Next week")
+            Button { step(d, 1) } label: { Image(systemName: "chevron.right") }.buttonStyle(.tap).accessibilityLabel("Next week")
         }
-        .padding(.horizontal, 4)
         Card {
             CardTitle("The week", trailing: "against the week before")
-            let cols = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
+            let cols = Array(repeating: GridItem(.flexible()), count: size.isAccessibilitySize ? 1 : 3)
             LazyVGrid(columns: cols, alignment: .leading, spacing: 10) {
                 ForEach(d.kpis) { k in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(k.label.uppercased()).font(Brand.text(10, weight: .medium, relativeTo: .caption2)).tracking(0.4).foregroundStyle(Brand.fgSubtle)
-                        Text(k.text).font(Brand.mono(16, bold: true)).foregroundStyle(k.key == "net" ? Brand.pnl(k.value) : Brand.fg)
-                        Text("was \(k.previousText)").font(Brand.mono(10)).foregroundStyle(Brand.fgSubtle)
+                        Text(k.label.uppercased()).font(Brand.text(11, weight: .medium, relativeTo: .caption2)).tracking(0.2).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(Brand.fgSubtle)
+                        Text(k.text).font(Brand.mono(16, bold: true)).lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(k.key == "net" ? Brand.pnl(k.value) : Brand.fg)
+                        Text("was \(k.previousText)").font(Brand.mono(11)).lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(Brand.fgSubtle)
                     }
                 }
             }
@@ -118,7 +116,7 @@ struct DigestView: View {
                 CardTitle("Coach")
                 ForEach(d.coach) { c in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Circle().fill(c.severity == "warn" || c.severity == "error" ? Brand.warn : Brand.info).frame(width: 6, height: 6)
+                        SeverityMark(warning: c.severity == "warn" || c.severity == "error")
                         Text(c.title).font(Brand.text(14, relativeTo: .subheadline))
                         Spacer()
                         Text("\(c.count)× on \(c.days) day\(c.days == 1 ? "" : "s")").font(Brand.mono(11)).foregroundStyle(Brand.fgMuted)
@@ -132,7 +130,7 @@ struct DigestView: View {
                 Text("No plan rules were measured this week.").font(Brand.text(13, relativeTo: .footnote)).foregroundStyle(Brand.fgMuted)
             }
             ForEach(d.plan.rules) { r in
-                HStack {
+                AdaptiveRow {
                     Text(r.name).font(Brand.text(14, relativeTo: .subheadline))
                     Spacer()
                     Text("held \(r.held) of \(r.total)").font(Brand.mono(12)).foregroundStyle(r.held < r.total ? Brand.negText : Brand.posText)
@@ -152,13 +150,15 @@ struct DigestView: View {
     }
 
     private func load(fresh: Bool = false) async {
+        let asked = current ?? week
         do {
-            let l = try await client.digest(week: current ?? week, fresh: fresh)
+            let l = try await client.digest(week: asked, fresh: fresh)
+            guard asked == current ?? week else { return } // another week by now; its own load follows
             digest = l.value
             asOf = l.asOf
             error = nil
         } catch {
-            if digest == nil { self.error = error.localizedDescription }
+            self.error = LoadState.error(error, showing: digest != nil)
         }
     }
 }

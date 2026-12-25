@@ -29,8 +29,8 @@ struct MarkdownView: View {
             Text(code).font(Brand.mono(12)).padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Brand.bgSunken).clipShape(RoundedRectangle(cornerRadius: 4))
         case .rule:
             Rectangle().fill(Brand.border).frame(height: 1).padding(.vertical, 4)
-        case .image(_, let href):
-            AuthImage(href: href)
+        case .image(let alt, let href):
+            AuthImage(href: href, label: alt.isEmpty ? "Image in the note" : alt)
         case .noteMarker(let text):
             Text(text).font(Brand.text(12, relativeTo: .caption)).italic().foregroundStyle(Brand.fgMuted)
         case .quote(let text):

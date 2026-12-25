@@ -40,13 +40,14 @@ struct SettingsView: View {
                 if notifications.authorization == .notDetermined {
                     Button("Enable notifications") { Task { await notifications.enable() } }
                 } else if notifications.authorization == .denied {
-                    Text("Allow notifications for Journal in the Settings app.").font(Brand.text(13, relativeTo: .footnote)).foregroundStyle(Brand.fgMuted)
+                    Text("Notifications are off for Trade Log on this phone.").font(Brand.text(13, relativeTo: .footnote)).foregroundStyle(Brand.fgMuted)
+                    SystemSettingsButton()
                 } else {
                     LabeledContent("Registered with the journal", value: notifications.isRegistered ? "yes" : (notifications.apnsToken == nil ? "no APNs token yet" : "no"))
                     if let can = notifications.serverCanPush ?? me?.server.features.push {
                         LabeledContent("Server can push", value: can ? "yes" : "no key configured")
                     }
-                    NavigationLink("Which pushes, sounds, Focus") { NotificationSettingsView() }
+                    NavigationLink("Which pushes, sounds, Focus", value: Route.notificationSettings)
                     Button("Register again") {
                         settings.registered = nil
                         Task { await notifications.registerIfNeeded() }
@@ -106,7 +107,7 @@ struct SettingsView: View {
                 Text("Privacy")
             } footer: {
                 Text(lock.canAuthenticate
-                     ? "The app asks for \(biometry) when it comes back after the time you pick (Until tomorrow: once a day, when the date has changed), and at a cold start unless Lock on launch is off; the passcode is the fallback. Hiding amounts redacts money in the widgets, the Live Activity and notification cards until the phone is unlocked; the activity follows at its next update."
+                     ? "The app asks for \(biometry) when it comes back after the time you pick (Until tomorrow: once a day, when the date has changed), and at a cold start unless Lock on launch is off; the passcode is the fallback. Hiding amounts redacts money in the widgets, the Live Activity and notification cards until the phone is unlocked, and masks it in a notification's text; the activity follows at its next update."
                      : "Set a passcode on this phone to lock the app.")
             }
             .onChange(of: settings.hideAmountsLocked) { _, _ in WidgetCenter.shared.reloadAllTimelines() }
@@ -120,11 +121,12 @@ struct SettingsView: View {
             Section("About") {
                 LabeledContent("App version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                 LabeledContent("Data version", value: "\(client.version)")
-                NavigationLink("Licences") { LicencesView() }
+                NavigationLink("Licences", value: Route.licences)
             }
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { lock.readOwner() }
         .task { stored = await client.storedBytes() }
         .task {
             guard settings.isPaired else { return }
@@ -175,6 +177,14 @@ struct SettingsView: View {
         if f.guardrail { on.append("guardrail") }
         if f.push { on.append("push") }
         return on.isEmpty ? "none" : on.joined(separator: ", ")
+    }
+}
+
+/// Opens this app's page in the Settings app, where what the user switched off there comes back.
+struct SystemSettingsButton: View {
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
     }
 }
 

@@ -44,6 +44,43 @@ struct CardTitle: View {
     }
 }
 
+/// A row that is side by side at ordinary text sizes and one under the other at the accessibility
+/// sizes, where a figure has no room beside its label.
+struct AdaptiveRow<Content: View>: View {
+    var alignment: VerticalAlignment = .center
+    var spacing: CGFloat = 8
+    /// At the accessibility sizes: wrap like words (pills, short texts) rather than stack.
+    var wraps = false
+    @ViewBuilder var content: () -> Content
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let layout = !size.isAccessibilitySize ? AnyLayout(HStackLayout(alignment: alignment, spacing: spacing))
+            : wraps ? AnyLayout(FlowLayout(spacing: 6)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+        layout { content() }
+    }
+}
+
+/// A text button inside a card: the accent's colour (or the one given) and a target of at least
+/// 44 points each way, whatever its words measure.
+struct TapButtonStyle: ButtonStyle {
+    var color: Color = Brand.accentText
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(enabled ? color : Brand.fgSubtle)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.5 : 1)
+    }
+}
+
+extension ButtonStyle where Self == TapButtonStyle {
+    static var tap: TapButtonStyle { TapButtonStyle() }
+    static func tap(_ color: Color) -> TapButtonStyle { TapButtonStyle(color: color) }
+}
+
 enum PillKind {
     case sunken, success, error, warn, info, accent, group, retired, suggest
 
@@ -151,6 +188,7 @@ struct PnlChip: View {
         let color = Brand.pnl(value)
         Text(Formatting.money(value))
             .font(Brand.mono(points, bold: size == .hero || size == .lg))
+            .lineLimit(1).minimumScaleFactor(0.5) // a figure shrinks before it loses a digit
             .foregroundStyle(solid ? Color.white : color)
             .padding(.horizontal, solid ? 8 : 0).padding(.vertical, solid ? 2 : 0)
             .background(solid ? color : .clear)
@@ -162,31 +200,60 @@ struct PnlChip: View {
     }
 }
 
-/// A row of small stats: label above, value below.
+/// A row of small stats: label above, value below; a list of them at the accessibility text
+/// sizes. A colour says something about a figure, so one that is not known has none.
 struct StatStrip: View {
     struct Stat: Identifiable {
         var label: String
         var value: String
         var color: Color?
         var id: String { label }
+
+        static func wins(_ n: Int) -> Stat { Stat(label: "wins", value: "\(n)", color: n > 0 ? Brand.posText : nil) }
+        static func losses(_ n: Int) -> Stat { Stat(label: "losses", value: "\(n)", color: n > 0 ? Brand.negText : nil) }
     }
     let stats: [Stat]
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(stats) { s in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(s.label.uppercased()).font(Brand.text(10, weight: .medium, relativeTo: .caption2)).tracking(0.4).foregroundStyle(Brand.fgSubtle)
-                    Text(s.value).font(Brand.mono(14)).foregroundStyle(s.color ?? Brand.fg)
+        if size.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(stats) { s in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        label(s)
+                        Spacer(minLength: 0)
+                        value(s)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            HStack(alignment: .top, spacing: 6) {
+                ForEach(stats) { s in
+                    VStack(alignment: .leading, spacing: 2) {
+                        label(s)
+                        value(s)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
     }
+
+    private func label(_ s: Stat) -> some View {
+        Text(s.label.uppercased()).font(Brand.text(11, weight: .medium, relativeTo: .caption2)).tracking(0.2).foregroundStyle(Brand.fgSubtle)
+            .lineLimit(1).minimumScaleFactor(0.7)
+    }
+
+    private func value(_ s: Stat) -> some View {
+        Text(s.value).font(Brand.mono(14)).foregroundStyle(s.value == Formatting.unknown ? Brand.fgMuted : s.color ?? Brand.fg)
+            .lineLimit(1).minimumScaleFactor(0.5)
+    }
 }
 
-/// A calendar day: the date and the net, tinted by the net against the month's largest.
+/// A calendar day: the date and the net, tinted by the net against the month's largest. A cell
+/// of a grid has no room to grow, so its type keeps one size.
 struct HeatCell: View {
+    static let height: CGFloat = 56
     let day: Int
     let net: Double?
     let trades: Int
@@ -200,16 +267,17 @@ struct HeatCell: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 1) {
             Text("\(day)").font(Brand.text(11, weight: isToday ? .bold : .regular, relativeTo: .caption2)).foregroundStyle(isToday ? Brand.accentText : Brand.fgMuted)
             Spacer(minLength: 0)
             if let net {
-                Text(Formatting.moneyShort(net)).font(Brand.mono(11)).foregroundStyle(Brand.pnl(net)).lineLimit(1).minimumScaleFactor(0.7)
-                Text("\(trades)").font(Brand.text(9, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle)
+                Text(Formatting.moneyShort(net)).font(Brand.fixedMono(11)).foregroundStyle(Brand.pnl(net)).lineLimit(1).minimumScaleFactor(0.7)
+                Text("\(trades)").font(Brand.text(11, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle)
             }
         }
         .padding(4)
-        .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .topLeading)
+        .dynamicTypeSize(.large)
         .background(tint)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(isToday ? Brand.accent : Brand.border, lineWidth: 1))

@@ -7,6 +7,8 @@ import WebKit
 /// An SVG attachment (a drawing an agent authored) is drawn by WebKit instead of UIImage.
 struct AuthImage: View {
     let href: String
+    /// What VoiceOver calls it.
+    var label = "Image"
     var maxHeight: CGFloat? = 260
     @Environment(Client.self) private var client
     @State private var image: UIImage?
@@ -22,16 +24,15 @@ struct AuthImage: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(maxHeight: maxHeight)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .onTapGesture { full = true }
-                    .fullScreenCover(isPresented: $full) { FullImage(image: image) }
+                    .modifier(OpensFullScreen(label: label, full: $full))
+                    .fullScreenCover(isPresented: $full) { FullImage(image: image, label: label) }
             } else if let svg {
                 SVGView(svg: svg)
                     .aspectRatio(SVGDrawing.aspectRatio(of: svg), contentMode: .fit)
                     .frame(maxHeight: maxHeight)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .contentShape(Rectangle())
-                    .onTapGesture { full = true }
-                    .fullScreenCover(isPresented: $full) { FullSVG(svg: svg) }
+                    .modifier(OpensFullScreen(label: label, full: $full))
+                    .fullScreenCover(isPresented: $full) { FullSVG(svg: svg, label: label) }
             } else if failed {
                 Label("no image", systemImage: "photo").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgSubtle)
             } else {
@@ -62,6 +63,23 @@ struct AuthImage: View {
     }
 }
 
+/// A tap opens the image full screen, and VoiceOver says what it is and that it can.
+private struct OpensFullScreen: ViewModifier {
+    let label: String
+    @Binding var full: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .onTapGesture { full = true }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityHint("Opens full screen")
+            .accessibilityAddTraits([.isImage, .isButton])
+            .accessibilityAction { full = true }
+    }
+}
+
 @MainActor
 enum ImageCache {
     static let shared: NSCache<NSString, UIImage> = {
@@ -73,15 +91,19 @@ enum ImageCache {
 
 struct FullImage: View {
     let image: UIImage
+    var label = "Image"
     @Environment(\.dismiss) private var dismiss
     @State private var scale: CGFloat = 1
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
-            ScrollView([.horizontal, .vertical]) {
-                Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
-                    .frame(width: UIScreen.main.bounds.width * scale)
+            GeometryReader { window in // the app's own width: a split iPad's is not the screen's
+                ScrollView([.horizontal, .vertical]) {
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
+                        .frame(width: window.size.width * scale)
+                        .accessibilityLabel(label)
+                }
             }
             .gesture(MagnifyGesture().onChanged { v in scale = max(1, min(4, v.magnification)) })
             Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title).foregroundStyle(.white.opacity(0.8)) }
@@ -139,16 +161,21 @@ struct SVGView: UIViewRepresentable {
 /// The drawing on its own, at the screen's width, pinch to look closer.
 struct FullSVG: View {
     let svg: String
+    var label = "Image"
     @Environment(\.dismiss) private var dismiss
     @State private var scale: CGFloat = 1
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color(uiColor: .systemBackground).ignoresSafeArea()
-            ScrollView([.horizontal, .vertical]) {
-                SVGView(svg: svg)
-                    .aspectRatio(SVGDrawing.aspectRatio(of: svg), contentMode: .fit)
-                    .frame(width: UIScreen.main.bounds.width * scale)
+            GeometryReader { window in
+                ScrollView([.horizontal, .vertical]) {
+                    SVGView(svg: svg)
+                        .aspectRatio(SVGDrawing.aspectRatio(of: svg), contentMode: .fit)
+                        .frame(width: window.size.width * scale)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(label)
+                }
             }
             .gesture(MagnifyGesture().onChanged { v in scale = max(1, min(4, v.magnification)) })
             Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title).foregroundStyle(Brand.fgMuted) }

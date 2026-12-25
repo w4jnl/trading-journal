@@ -70,12 +70,30 @@ struct StaleBanner: View {
         if let asOf {
             HStack(spacing: 6) {
                 Image(systemName: "clock.arrow.circlepath")
-                Text("Last known \(Self.when(asOf, tz: client.tz)): the journal is out of reach")
+                Text(Self.text(Self.when(asOf, tz: client.tz), client.connection))
             }
             .font(Brand.text(12, relativeTo: .caption))
-            .foregroundStyle(Brand.warnText)
+            .foregroundStyle(Self.isTrouble(client.connection) ? Brand.warnText : Brand.fgMuted)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("stale")
+        }
+    }
+
+    /// What the banner says: a stored answer shown for the second a connect takes is no sign of
+    /// trouble, and one that is about to be replaced says only its time.
+    nonisolated static func text(_ when: String, _ c: Client.Connection) -> String {
+        switch c {
+        case .connecting: "Last known \(when), connecting"
+        case .down: "Last known \(when): the journal is out of reach"
+        case .unauthorized: "Last known \(when): the journal no longer accepts this phone's key"
+        case .live, .off: "Last known \(when)"
+        }
+    }
+
+    nonisolated static func isTrouble(_ c: Client.Connection) -> Bool {
+        switch c {
+        case .down, .unauthorized: true
+        case .connecting, .live, .off: false
         }
     }
 
@@ -103,30 +121,57 @@ struct ReloadWhenLive: ViewModifier {
     }
 }
 
+/// Loads again when the journal's data changed. A screen that is not showing (another tab, one
+/// under a pushed screen) waits until it does; a change during a load leads to one more.
+struct ReloadOnChange: ViewModifier {
+    let action: () async -> Void
+    @Environment(Client.self) private var client
+    @State private var reloader = Reloader()
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: client.published) { _, _ in reloader.changed(action) }
+            .onAppear { reloader.show(true, action) }
+            .onDisappear { reloader.show(false, action) }
+    }
+}
+
 extension View {
+    func reloadsOnChange(_ action: @escaping () async -> Void) -> some View {
+        modifier(ReloadOnChange(action: action))
+    }
+
     func reloadsWhenLive(_ stale: Bool, _ action: @escaping () async -> Void) -> some View {
         modifier(ReloadWhenLive(stale: stale, action: action))
     }
 }
 
-/// The empty, loading and failed states every list shares.
-struct LoadState<Content: View>: View {
-    let loading: Bool
-    let error: String?
-    let empty: Bool
-    var emptyTitle = "Nothing here"
-    var emptySymbol = "tray"
-    @ViewBuilder var content: () -> Content
+/// What a screen shows while it has nothing: that it loads, why it could not, or that there is
+/// nothing. A screen that holds an answer shows that instead, whatever a later load ran into.
+struct LoadState: View {
+    var error: String?
+    var loading = true
+    var empty = "Nothing here"
+    var symbol = "tray"
+    var detail: String?
 
     var body: some View {
-        if let error {
-            ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
-        } else if loading && empty {
-            ProgressView().frame(maxWidth: .infinity, minHeight: 120)
-        } else if empty {
-            ContentUnavailableView(emptyTitle, systemImage: emptySymbol)
-        } else {
-            content()
+        Group {
+            if let error {
+                ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
+            } else if loading {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+            } else {
+                ContentUnavailableView(empty, systemImage: symbol, description: detail.map { Text($0) })
+            }
         }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    /// The error a failed load leaves on a screen: none when it still shows an answer, or when
+    /// the app gave up on the request itself.
+    static func error(_ e: Error, showing: Bool) -> String? {
+        showing || Client.isCancelled(e) ? nil : e.localizedDescription
     }
 }

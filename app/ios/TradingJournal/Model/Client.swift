@@ -12,6 +12,7 @@ import Network
 import Observation
 import OSLog
 import UIKit
+import UserNotifications
 import WidgetKit
 
 @MainActor
@@ -41,8 +42,14 @@ final class Client {
     let settings: Settings
     private(set) var today: Today?
     private(set) var connection: Connection = .off
-    /// The last data version seen (from the stream or /today); the stream's event moves it.
+    /// The last data version heard of (from the stream or /today).
     private(set) var version: Int = 0
+    /// The version the screens follow: `version` a moment after the last event of a run, so an
+    /// import's fills are one reload (Model/Refresh.swift).
+    private(set) var published: Int = 0
+    /// Counts what the trader did that the journal took (a save, Seen, Accept): the shell answers
+    /// each with a light tap.
+    private(set) var confirmations = 0
     /// When /today last answered, to say "no news since 09:12" when the stream is down.
     private(set) var asOf: Date?
     /// When `today` is the stored one: the time the server gave it. Nil while it is live.
@@ -61,20 +68,34 @@ final class Client {
     private var generation = 0
     private var attempt = 0
     private var streamTask: Task<Void, Never>?
-    private var refetch: Task<Void, Never>?
+    /// The announcement of a run of version events, waiting for the run to end.
+    private var publishing: Task<Void, Never>?
+    private var burstBegan: ContinuousClock.Instant?
+    private let todayReloads = Reloader()
+    /// The fetches of Today in the order they were asked, so a slow older answer never replaces a newer one.
+    private var todayAsked = 0
+    private var todayLanded = 0
+    /// The DELETE of this phone's registration a sign-out sent; a new registration waits for it.
+    private(set) var forgetting: Task<Void, Never>?
+    private let pause: @Sendable (Duration) async throws -> Void
     /// The stores of the current pairing, opened on first use and again when the pairing changes.
     private let storeRoot: URL
     private var stores: (scope: String, json: Store, images: Store)?
     private var warmTask: Task<Void, Never>?
+    private var warmRun = 0
+    private var warmPlan = WarmPlan()
+    private var warmedAt: Date?
     private var warmedVersion = -1
     /// The network's state: when it comes back the stream is tried at once, not after the backoff.
     private let path = NWPathMonitor()
     private var networkUp = true
 
     /// `protocolClasses` lets a test answer the requests itself; `storeRoot` keeps a test's
-    /// store apart from the app's.
-    init(settings: Settings, storeRoot: URL = Store.defaultRoot, protocolClasses: [AnyClass] = []) {
+    /// store apart from the app's; `pause` lets it decide when a wait is over.
+    init(settings: Settings, storeRoot: URL = Store.defaultRoot, protocolClasses: [AnyClass] = [],
+         pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.settings = settings
+        self.pause = pause
         self.storeRoot = storeRoot
         let cfg = URLSessionConfiguration.default
         cfg.waitsForConnectivity = true
@@ -118,10 +139,18 @@ final class Client {
     /// A read could not reach the journal while the stream seemed live: the stream's socket
     /// has not noticed yet (it would, after 90 s of silence). Say so now and probe again, so
     /// the screens learn of the return as soon as it comes.
+    /// While the first attempt to connect still runs, a read that failed already knows: the
+    /// screens say so and the attempt goes on.
     private func lostReach() {
-        guard connection.isLive else { return }
-        connection = .down(since: .now)
-        reconnectNow()
+        switch connection {
+        case .live:
+            connection = .down(since: .now)
+            reconnectNow()
+        case .connecting:
+            connection = .down(since: .now)
+        case .off, .down, .unauthorized:
+            break
+        }
     }
 
     var api: TJAPI? { settings.api }
@@ -129,8 +158,11 @@ final class Client {
 
     // MARK: lifecycle
 
-    /// Fetches Today and opens the event stream; called when the app comes to the front.
+    /// Fetches Today and opens the event stream; called when the app comes to the front. At a
+    /// launch both the root view and the scene's phase ask, and a return from Control Center asks
+    /// again: a stream that is open or opening stays.
     func start() {
+        if streamTask != nil, connection == .live || connection == .connecting { return }
         stop()
         guard settings.isPaired else {
             connection = .off
@@ -150,8 +182,12 @@ final class Client {
         generation += 1
         streamTask?.cancel()
         streamTask = nil
-        refetch?.cancel()
-        refetch = nil
+        // A run not announced yet stays unannounced (version and published differ), and the
+        // stream's first event after the next start announces it.
+        publishing?.cancel()
+        publishing = nil
+        burstBegan = nil
+        warmRun += 1
         warmTask?.cancel()
         warmTask = nil
     }
@@ -162,8 +198,10 @@ final class Client {
         today = nil
         asOf = nil
         todayAsOf = nil
+        todayLanded = todayAsked // an answer still on its way is the old pairing's
         version = 0
-        warmedVersion = -1
+        published = 0
+        forgetWarmth()
         lastError = nil
         start()
     }
@@ -192,14 +230,26 @@ final class Client {
         let st = store()
         await st.json.wipe()
         await st.images.wipe()
+        forgetWarmth()
+    }
+
+    private func forgetWarmth() {
+        warmPlan = WarmPlan()
         warmedVersion = -1
+        warmedAt = nil
     }
 
     /// A failure to reach the journal, as against an answer from it: the stored answer stands in.
+    /// A request the app itself gave up on says nothing about the journal.
     nonisolated static func isReachability(_ error: Error) -> Bool {
-        if error is URLError { return true }
+        if let u = error as? URLError { return u.code != .cancelled }
         if case TJError.http(let code, _) = error { return code == 502 || code == 503 || code == 504 }
         return false
+    }
+
+    /// The app gave up on the request itself (another month, another screen): not a failure to show.
+    nonisolated static func isCancelled(_ error: Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 
     private func run(gen: Int) async {
@@ -225,6 +275,7 @@ final class Client {
                 // The day shown may be the stored one; the version event alone would leave it
                 // so when nothing changed meanwhile.
                 if todayAsOf != nil { Task { await self.refreshToday() } }
+                warm() // what a pass could not fetch before the stream was open
                 var event = ""
                 // The server's events are one data line each, so an event is complete at its
                 // data line; AsyncLineSequence is not relied on to deliver the blank line after it.
@@ -257,23 +308,38 @@ final class Client {
             connection = failure
             let delay = min(30.0, pow(2.0, Double(min(attempt, 5))))
             attempt += 1
-            try? await Task.sleep(for: .seconds(delay))
+            try? await pause(.seconds(delay))
         }
     }
 
     private func handle(_ ev: SSE.Event) {
         switch ev {
-        case .version(let v):
-            guard v != version else { return }
-            version = v
-            // Several bumps in a row (an import's fills) become one fetch.
-            refetch?.cancel()
-            refetch = Task {
-                try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled else { return }
-                await self.refreshToday()
-            }
+        case .version(let v): heard(v)
         }
+    }
+
+    /// The server's data moved. Several events in a row (an import's fills) become one
+    /// announcement, and one that was never announced (the app left meanwhile) is announced now.
+    func heard(_ v: Int) {
+        guard v != version || v != published else { return }
+        version = v
+        let now = ContinuousClock.now
+        let began = burstBegan ?? now
+        burstBegan = began
+        publishing?.cancel()
+        let wait = Burst.wait(elapsed: now - began)
+        publishing = Task { [weak self, pause] in
+            try? await pause(wait)
+            guard !Task.isCancelled else { return }
+            self?.publish()
+        }
+    }
+
+    private func publish() {
+        publishing = nil
+        burstBegan = nil
+        published = version
+        todayReloads.changed { await self.refreshToday() }
     }
 
     // MARK: today
@@ -286,8 +352,12 @@ final class Client {
             today = t
             todayAsOf = at
         }
+        todayAsked += 1
+        let asked = todayAsked
         do {
             let l = try await get(Today.self, "/today", query: refresh ? [URLQueryItem(name: "refresh", value: "1")] : [], fresh: true)
+            guard asked > todayLanded else { return }
+            todayLanded = asked
             let t = l.value
             if t != today {
                 today = t
@@ -300,7 +370,10 @@ final class Client {
             asOf = .now
             lastError = nil
             log.debug("today v=\(t.v) trades=\(t.stats.trades) open=\(t.positions.count) unseen=\(t.nudges.unseen)")
-            if t.v > version { version = t.v }
+            if t.v > version { // this answer is ahead of the stream: the screens hear of it now
+                version = t.v
+                published = t.v
+            }
             if settings.server?.timezone != t.timezone, var s = settings.server {
                 s.timezone = t.timezone
                 settings.server = s
@@ -311,47 +384,82 @@ final class Client {
             TodayCache.from(t, days: recentDays).write()
             WidgetCenter.shared.reloadAllTimelines()
             LiveActivities.shared.ensureSession(t, allowed: settings.notificationPrefs.showsActivity)
-            warm(t)
+            warm()
         } catch TJError.unauthorized {
             connection = .unauthorized
+        } catch where Self.isCancelled(error) {
+            return
         } catch {
             lastError = error.localizedDescription
         }
     }
 
-    /// Keeps what the other screens will want, once per data version, at a low priority: the
-    /// month's calendar, the first page of trades and of the journal, the notes and trades of
-    /// the last two weeks, the vocabularies, accounts, equity, the digest. So the phone has them
-    /// when the journal is out of reach, without the trader having opened every screen first.
-    private func warm(_ t: Today) {
-        guard t.v != warmedVersion, warmTask == nil else { return }
-        warmedVersion = t.v
+    /// Keeps what the other screens will want at a low priority, so the phone has it when the
+    /// journal is out of reach without the trader having opened every screen first. The first
+    /// pass of a day fetches it all; later ones, a minute apart at least, only what moved
+    /// (WarmPlan). A pass that is cut off, by a lost connection or by the app being suspended,
+    /// does not count, and a change during a pass leads to the next one.
+    private func warm() {
+        guard let t = today, todayAsOf == nil, t.v != warmedVersion, warmTask == nil else { return }
+        let run = warmRun
         warmTask = Task(priority: .utility) { [weak self] in
-            defer { Task { @MainActor [weak self] in self?.warmTask = nil } }
             guard let self else { return }
-            let tz = t.tz
-            let from = Formatting.day(Date().addingTimeInterval(-14 * 86400), tz: tz)
-            let monthStart = String(t.day.prefix(7)) + "-01"
-            _ = try? await self.dailyStats(from: monthStart, to: t.day)
-            _ = try? await self.trades(.init())
-            _ = try? await self.journal(.init())
-            _ = try? await self.labels()
-            _ = try? await self.strategies()
-            _ = try? await self.accounts(showRetired: true)
-            _ = try? await self.equity()
-            _ = try? await self.nudges(day: "today")
-            _ = try? await self.digest()
-            guard !Task.isCancelled else { return }
-            if let recent = try? await self.journal(.init(from: from, to: t.day)) {
-                for row in recent.value.prefix(30) where !Task.isCancelled {
-                    _ = try? await self.entry(row.id)
-                }
+            let whole = await self.warmPass()
+            guard run == self.warmRun else { return } // stopped: the task is no longer ours
+            self.warmTask = nil
+            if whole { self.warm() }
+        }
+    }
+
+    /// One pass; false when it was cut off.
+    private func warmPass() async -> Bool {
+        let wait = WarmPlan.wait(last: warmedAt, now: .now)
+        if wait > 0 { try? await pause(.seconds(wait)) }
+        guard !Task.isCancelled, let t = today else { return false }
+        let full = warmPlan.isFull(day: t.day, now: .now)
+        if full { warmPlan.startFull() }
+        do {
+            _ = try await warmed { try await self.dailyStats(from: String(t.day.prefix(7)) + "-01", to: t.day) }
+            let trades = try await warmed { try await self.trades(.init()) }
+            let notes = try await warmed { try await self.journal(.init()) }
+            _ = try await warmed { try await self.accounts() }
+            _ = try await warmed { try await self.equity() }
+            _ = try await warmed { try await self.nudges(day: "today") }
+            if full {
+                _ = try await warmed { try await self.labels() }
+                _ = try await warmed { try await self.strategies() }
+                _ = try await warmed { try await self.digest() }
             }
-            if let recent = try? await self.trades(.init(from: from, to: t.day)) {
-                for row in recent.value.items.prefix(30) where !Task.isCancelled {
-                    _ = try? await self.trade(row.id)
-                }
+            // The first pages carry the newest fifty of each; the details of the newest of those.
+            for row in warmPlan.notesToFetch(notes ?? [], day: t.day) {
+                if try await warmed({ try await self.entry(row.id) }) != nil { warmPlan.kept(row) }
             }
+            for row in warmPlan.tradesToFetch(trades?.items ?? []) {
+                if try await warmed({ try await self.trade(row.id) }) != nil { warmPlan.kept(row) }
+            }
+        } catch {
+            return false
+        }
+        if full { warmPlan.finishedFull(day: t.day, now: .now) }
+        warmedVersion = t.v
+        warmedAt = .now
+        log.debug("warmed v=\(t.v) full=\(full)")
+        return true
+    }
+
+    /// A read for the store. Throws when the journal is out of reach (a kept answer coming back is
+    /// that too) or the pass was cancelled; nil when the journal answered with an error, as an
+    /// older one does for a route it does not have.
+    private func warmed<T>(_ read: () async throws -> Loaded<T>) async throws -> T? {
+        try Task.checkCancellation()
+        do {
+            let l = try await read()
+            if l.isStale { throw URLError(.notConnectedToInternet) }
+            return l.value
+        } catch where Self.isReachability(error) || Self.isCancelled(error) {
+            throw error
+        } catch {
+            return nil
         }
     }
 
@@ -510,6 +618,9 @@ final class Client {
         var limit = 50
         var offset = 0
 
+        /// A page that came back short is the last one.
+        func mayHaveMore(after count: Int) -> Bool { count >= limit }
+
         var query: [URLQueryItem] {
             var q = [URLQueryItem(name: "limit", value: String(limit)), URLQueryItem(name: "offset", value: String(offset))]
             for s in scopes { q.append(URLQueryItem(name: "scope", value: s.rawValue)) }
@@ -565,8 +676,9 @@ final class Client {
         try await get(NudgeList.self, "/nudges", query: [URLQueryItem(name: "day", value: day)], fresh: fresh)
     }
 
-    func accounts(showRetired: Bool = false, fresh: Bool = false) async throws -> Loaded<[Account]> {
-        try await get(AccountList.self, "/accounts", query: showRetired ? [URLQueryItem(name: "show_retired", value: "1")] : [], fresh: fresh).map(\.items)
+    /// Every account, the retired too: one answer to keep, and a screen leaves out what it does not show.
+    func accounts(fresh: Bool = false) async throws -> Loaded<[Account]> {
+        try await get(AccountList.self, "/accounts", query: [URLQueryItem(name: "show_retired", value: "1")], fresh: fresh).map(\.items)
     }
 
     func equity(filter: String = "", fresh: Bool = false) async throws -> Loaded<Equity> {
@@ -659,7 +771,9 @@ final class Client {
     /// Replaces an entry the way a page save does; the result is the entry after the save.
     func saveJournal(_ id: Int, _ u: JournalUpdate) async throws -> JournalDetail {
         guard let api else { throw TJError.notConfigured }
-        return try await journalWrite { try await api.send("PUT", "/journal/\(id)", json: u, as: JournalDetail.self, session: session) }
+        let e = try await journalWrite { try await api.send("PUT", "/journal/\(id)", json: u, as: JournalDetail.self, session: session) }
+        confirmations += 1
+        return e
     }
 
     func deleteJournal(_ id: Int) async throws {
@@ -670,12 +784,15 @@ final class Client {
     /// Creates an entry; a singleton that exists already comes back as JournalSaveError.exists.
     func createJournal(_ c: JournalCreate) async throws -> JournalDetail {
         guard let api else { throw TJError.notConfigured }
-        return try await journalWrite { try await api.send("POST", "/journal", json: c, as: JournalDetail.self, session: session) }
+        let e = try await journalWrite { try await api.send("POST", "/journal", json: c, as: JournalDetail.self, session: session) }
+        confirmations += 1
+        return e
     }
 
     func appendNote(_ id: Int, _ note: String) async throws {
         guard let api else { throw TJError.notConfigured }
         _ = try await journalWrite { try await api.send("POST", "/journal/\(id)/notes", json: ["note": note], as: NoteAppended.self, session: session) }
+        confirmations += 1
     }
 
     /// Stores an image and returns the markdown line to put in a note.
@@ -687,13 +804,16 @@ final class Client {
     /// Accepts or dismisses one of the AI review's suggestions; the result is the entry after.
     func suggestion(_ entryId: Int, _ s: Suggestion, accept: Bool) async throws -> JournalDetail {
         guard let api else { throw TJError.notConfigured }
-        return try await journalWrite { try await api.send("POST", "/journal/\(entryId)/suggestions", json: SuggestionAction(kind: s.kind, value: s.value, do: accept ? "accept" : "dismiss"), as: JournalDetail.self, session: session) }
+        let e = try await journalWrite { try await api.send("POST", "/journal/\(entryId)/suggestions", json: SuggestionAction(kind: s.kind, value: s.value, do: accept ? "accept" : "dismiss"), as: JournalDetail.self, session: session) }
+        if accept { confirmations += 1 }
+        return e
     }
 
     /// Writes or amends a day's plan; nil when it ended up empty.
     func savePlan(_ p: DayPlanSave) async throws -> DayPlan? {
         guard let api else { throw TJError.notConfigured }
         let saved = try await journalWrite { try await api.send("POST", "/plan", json: p, as: DayPlanSaved.self, session: session) }
+        confirmations += 1
         await refreshToday()
         return saved.plan
     }
@@ -702,6 +822,7 @@ final class Client {
     func savePositionPlan(account: Int, symbol: String, _ p: PositionPlanSave) async throws -> Position {
         guard let api else { throw TJError.notConfigured }
         let saved = try await journalWrite { try await api.send("POST", "/positions/\(account)/\(symbol)/plan", json: p, as: PositionSaved.self, session: session) }
+        confirmations += 1
         await refreshToday()
         return saved.position
     }
@@ -713,7 +834,9 @@ final class Client {
 
     func addBalance(account: Int, _ b: BalanceAnchorAdd) async throws -> Account {
         guard let api else { throw TJError.notConfigured }
-        return try await journalWrite { try await api.send("POST", "/accounts/\(account)/balances", json: b, as: AccountSaved.self, session: session) }.account
+        let saved = try await journalWrite { try await api.send("POST", "/accounts/\(account)/balances", json: b, as: AccountSaved.self, session: session) }
+        confirmations += 1
+        return saved.account
     }
 
     func deleteBalance(account: Int, anchor: Int) async throws {
@@ -733,6 +856,7 @@ final class Client {
         #else
         sandbox = false
         #endif
+        await forgetting?.value // a sign-out just before must not remove this registration
         let reg = DeviceRegistration(token: apnsToken, name: UIDevice.current.name, sandbox: sandbox,
                                      bundleId: Bundle.main.bundleIdentifier ?? "nl.w4j.tradingjournal", prefs: settings.notificationPrefs)
         let r = try await api.send("POST", "/devices", json: reg, as: DeviceRegistered.self, session: session)
@@ -761,17 +885,24 @@ final class Client {
         _ = try? await api.send("PUT", "/devices/\(token)/activity", json: ActivityReport(startToken: start, activities: activities), as: DeviceSaved.self, session: session)
     }
 
-    /// Forgets this phone on the server (sign out).
-    func deleteDevice() async {
+    /// Forgets this phone on the server, so a signed-out phone gets no more pushes. The key and
+    /// the token are read here, before sign-out clears them; the request goes out on its own, and
+    /// the app may leave the screen meanwhile.
+    private func forgetDevice() {
         guard let api, let token = settings.registeredToken else { return }
-        _ = try? await api.send("DELETE", "/devices/\(token)", session: session)
-        settings.registered = nil
+        let app = UIApplication.shared
+        let hold = app.beginBackgroundTask(withName: "sign out") { [weak self] in self?.forgetting?.cancel() }
+        forgetting = Task { [session] in
+            _ = try? await api.send("DELETE", "/devices/\(token)", session: session)
+            app.endBackgroundTask(hold)
+        }
     }
 
     /// Marks several nudges seen in one call.
     func markSeen(_ ids: [Int]) async throws {
         guard let api, !ids.isEmpty else { return }
         try await api.send("POST", "/nudges/seen", body: Wire.encoder.encode(NudgeIDs(ids: ids)), session: session)
+        confirmations += 1
         if var t = today {
             for i in t.nudges.items.indices where ids.contains(t.nudges.items[i].id) && t.nudges.items[i].seenAt == nil {
                 t.nudges.items[i].seenAt = .now
@@ -785,6 +916,7 @@ final class Client {
     func markSeen(_ id: Int) async throws {
         guard let api else { throw TJError.notConfigured }
         try await api.send("POST", "/nudges/\(id)/seen", session: session)
+        confirmations += 1
         if var t = today, let i = t.nudges.items.firstIndex(where: { $0.id == id }), t.nudges.items[i].seenAt == nil {
             t.nudges.items[i].seenAt = .now
             t.nudges.unseen = max(0, t.nudges.unseen - 1)
@@ -803,8 +935,9 @@ final class Client {
         reset()
     }
 
+    /// Forgets the journal on this phone at once, whether or not the server can be reached.
     func signOut() {
-        Task { await deleteDevice() }
+        forgetDevice()
         if let stores {
             Task { await stores.json.wipe(); await stores.images.wipe() }
         }
@@ -832,5 +965,3 @@ enum UNUserNotificationCenterBadge {
         try await UNUserNotificationCenter.current().setBadgeCount(n)
     }
 }
-
-import UserNotifications

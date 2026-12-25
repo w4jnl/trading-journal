@@ -11,6 +11,12 @@ struct JournalView: View {
     @State private var error: String?
     @State private var asOf: Date?
     @State private var scope: ScopeFilter = .all
+    /// The scope the rows answer, nil before the first answer.
+    @State private var shown: ScopeFilter?
+    /// The last page came back full, so there may be another.
+    @State private var more = false
+    /// Counts the loads: only the newest one lands.
+    @State private var ticket = 0
     @State private var writing = false
     @State private var opened: Route?
 
@@ -54,8 +60,8 @@ struct JournalView: View {
             if case .journal(let j) = r { JournalEntryView(id: j) }
         }
         .refreshable { await load(fresh: true) }
-        .task { if rows.isEmpty { await load() } }
-        .onChange(of: client.version) { _, _ in Task { await load() } }
+        .task { if shown == nil { await load() } }
+        .reloadsOnChange { await load() }
         .reloadsWhenLive(asOf != nil) { await load() }
     }
 
@@ -70,10 +76,8 @@ struct JournalView: View {
         }
         .listRowBackground(Brand.bg)
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-        if let error {
-            ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
-        } else if rows.isEmpty && !loading {
-            ContentUnavailableView("No notes", systemImage: "book")
+        if rows.isEmpty {
+            LoadState(error: error, loading: shown == nil || loading, empty: "No notes", symbol: "book")
         }
         ForEach(rows) { r in
             if selection != nil {
@@ -82,8 +86,8 @@ struct JournalView: View {
                 NavigationLink(value: Route.journal(r.id)) { JournalRowView(row: r, tz: client.tz) }
             }
         }
-        if rows.count >= 50 {
-            Button("More") { Task { await load(offset: rows.count) } }.font(Brand.text(13, relativeTo: .footnote))
+        if more, !rows.isEmpty {
+            Button(loading ? "Loading…" : "More") { Task { await load(offset: rows.count) } }.font(Brand.text(13, relativeTo: .footnote)).buttonStyle(.tap).disabled(loading)
         }
     }
 
@@ -92,15 +96,26 @@ struct JournalView: View {
     }
 
     private func load(offset: Int = 0, fresh: Bool = false) async {
+        let asked = Client.JournalFilter(scopes: scope.scopes, offset: offset), scope = scope
+        ticket += 1
+        let mine = ticket
         loading = true
-        defer { loading = false }
+        defer { if mine == ticket { loading = false } }
         do {
-            let items = try await client.journal(.init(scopes: scope.scopes, offset: offset), fresh: fresh)
+            let items = try await client.journal(asked, fresh: fresh)
+            guard mine == ticket else { return }
             rows = offset == 0 ? items.value : rows + items.value
+            more = asked.mayHaveMore(after: items.value.count)
             asOf = items.asOf
+            shown = scope
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            guard mine == ticket else { return }
+            if let shown, shown != scope { // another scope's notes are not shown under this one
+                rows = []
+                asOf = nil
+            }
+            self.error = LoadState.error(error, showing: !rows.isEmpty)
         }
     }
 }
@@ -112,7 +127,7 @@ struct JournalRowView: View {
     var body: some View {
         let r = row
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
+            AdaptiveRow(spacing: 6) {
                 Text(Formatting.dayLabel(r.date, tz: tz)).font(Brand.text(14, weight: .semibold, relativeTo: .subheadline))
                 Pill(r.scope == .group ? "set" : r.scope.rawValue, r.scope == .group ? .group : .sunken)
                 if let p = Pill.tag(r.tag) { p }
@@ -123,7 +138,7 @@ struct JournalRowView: View {
             if let st = r.strategy { Text(st).font(Brand.text(11, weight: .medium, relativeTo: .caption2)).foregroundStyle(Brand.accentText) }
             Text(r.plainSnippet).font(Brand.text(13, relativeTo: .footnote)).foregroundStyle(Brand.fgMuted).lineLimit(2)
             if let l = r.labels, !(l.mistakes.isEmpty && l.emotions.isEmpty) {
-                HStack(spacing: 4) {
+                FlowLayout(spacing: 4) {
                     ForEach(l.mistakes, id: \.self) { Pill($0, .error) }
                     ForEach(l.emotions, id: \.self) { Pill($0, .info) }
                 }
@@ -181,7 +196,7 @@ struct JournalEntryView: View {
                         }
                         if let err = e.review?.error { Text("The AI review failed: \(err)").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.negText) }
                         if let aiError { Text(aiError).font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.negText) }
-                        HStack(spacing: 6) {
+                        AdaptiveRow(spacing: 6) {
                             Pill(e.scope == .group ? "set" : e.scope.rawValue, e.scope == .group ? .group : .sunken)
                             if let p = Pill.tag(e.tag) { p }
                             if let m = e.mood { MoodDots(mood: m) }
@@ -193,7 +208,7 @@ struct JournalEntryView: View {
                             if let s = e.summary, s.trades > 0 { PnlChip(s.net, size: .md) }
                         }
                         if !(e.labels.mistakes.isEmpty && e.labels.emotions.isEmpty) {
-                            HStack(spacing: 4) {
+                            FlowLayout(spacing: 4) {
                                 ForEach(e.labels.mistakes, id: \.self) { Pill($0, .error) }
                                 ForEach(e.labels.emotions, id: \.self) { Pill($0, .info) }
                             }
@@ -201,9 +216,9 @@ struct JournalEntryView: View {
                         if let s = e.summary, s.trades > 0 {
                             StatStrip(stats: [
                                 .init(label: "trades", value: "\(s.trades)"),
-                                .init(label: "wins", value: "\(s.wins)", color: Brand.posText),
-                                .init(label: "losses", value: "\(s.losses)", color: Brand.negText),
-                                .init(label: "fees", value: String(format: "%.2f", s.commission)),
+                                .wins(s.wins),
+                                .losses(s.losses),
+                                .init(label: "fees", value: Formatting.fee(s.commission)),
                             ])
                         }
                     }
@@ -211,11 +226,13 @@ struct JournalEntryView: View {
                         Card(keyline: Brand.accent) {
                             CardTitle("The review suggests", trailing: "\(e.openSuggestions.count)")
                             ForEach(e.openSuggestions) { s in
-                                HStack(spacing: 8) {
+                                AdaptiveRow {
                                     Pill(s.title, .suggest)
-                                    Spacer()
-                                    Button("Accept") { Task { await act(s, accept: true) } }.font(Brand.text(13, weight: .medium, relativeTo: .footnote))
-                                    Button("Dismiss") { Task { await act(s, accept: false) } }.font(Brand.text(13, relativeTo: .footnote)).foregroundStyle(Brand.fgMuted)
+                                    Spacer(minLength: 0)
+                                    Button("Accept") { Task { await act(s, accept: true) } }.font(Brand.text(13, weight: .medium, relativeTo: .footnote)).buttonStyle(.tap)
+                                        .accessibilityLabel("Accept \(s.title)")
+                                    Button("Dismiss") { Task { await act(s, accept: false) } }.font(Brand.text(13, relativeTo: .footnote)).buttonStyle(.tap(Brand.fgMuted))
+                                        .accessibilityLabel("Dismiss \(s.title)")
                                 }
                             }
                             if let suggestionError { Text(suggestionError).font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.negText) }
@@ -244,7 +261,7 @@ struct JournalEntryView: View {
                             CardTitle("Trades", trailing: "\(e.trades.count)")
                             ForEach(e.trades) { t in
                                 NavigationLink(value: Route.trade(t.id)) {
-                                    HStack(spacing: 6) {
+                                    AdaptiveRow(spacing: 6) {
                                         Text(Formatting.clock(t.exitTime ?? t.entryTime, tz: client.tz)).font(Brand.mono(12)).foregroundStyle(Brand.fgMuted)
                                         Text(t.symbol).font(Brand.text(13, weight: .medium, relativeTo: .footnote))
                                         Pill.direction(t.direction)
@@ -261,16 +278,14 @@ struct JournalEntryView: View {
                     if let png = e.chartPng, !png.isEmpty, e.scope != .week {
                         Card {
                             CardTitle("Chart")
-                            AuthImage(href: png, maxHeight: 320)
+                            AuthImage(href: png, label: "Chart of the note's trades", maxHeight: 320)
                         }
                     }
                     Text("Updated \(Formatting.dayLabel(Formatting.day(e.updatedAt, tz: client.tz), tz: client.tz)) \(Formatting.clock(e.updatedAt, tz: client.tz))").font(Brand.text(11, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle)
                 }
                 .padding(16)
-            } else if let error {
-                ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
             } else {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+                LoadState(error: error)
             }
         }
         .background(Brand.bg)
@@ -297,8 +312,9 @@ struct JournalEntryView: View {
         .sheet(isPresented: $appending) {
             AppendNoteView(entryId: id) { Task { await load() } }
         }
+        .refreshable { await load(fresh: true) }
         .task(id: id) { await load() }
-        .onChange(of: client.version) { _, _ in Task { await load() } }
+        .reloadsOnChange { await load() }
         .reloadsWhenLive(asOf != nil) { await load() }
     }
 
@@ -330,16 +346,16 @@ struct JournalEntryView: View {
         }
     }
 
-    private func load() async {
+    private func load(fresh: Bool = false) async {
         do {
-            let l = try await client.entry(id)
+            let l = try await client.entry(id, fresh: fresh)
             entry = l.value
             asOf = l.asOf
             error = nil
         } catch TJError.http(404, _) {
             if entry != nil { dismiss() } else { self.error = "This note is gone." }
         } catch {
-            if entry == nil { self.error = error.localizedDescription }
+            self.error = LoadState.error(error, showing: entry != nil)
         }
     }
 }
