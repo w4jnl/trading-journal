@@ -47,7 +47,7 @@
      spillover weeks where the Saturday cell is rendered as out-of-month. */
   .calendar th:nth-child(7),
   .calendar td:nth-child(7) { border-left: 14px solid transparent; }
-  .calendar th.th-week { color: var(--accent); font-weight: 700; }
+  .calendar th.th-week { color: var(--accent-text); font-weight: 700; }
   .calendar td.sat-cell           { background: var(--bg-sunken); border: 1px dashed var(--border); border-left: 14px solid transparent; }
   .calendar td.sat-cell.week-pos        { background: linear-gradient(135deg, var(--cal-pos-1), var(--cal-pos-3)); border-style: solid; border-color: transparent; }
   .calendar td.sat-cell.week-pos-strong { background: linear-gradient(135deg, var(--cal-pos-3), var(--cal-pos-4)); border-style: solid; border-color: transparent; }
@@ -97,8 +97,6 @@
      per day, so the month renders as a list of trading days with the week
      totals between them; the grid is hidden there. */
   .cal-agenda { display: none; list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; background: var(--bg-elev); }
-  .cal-agenda:empty { border: 0; }
-  .cal-agenda:empty::after { content: "No trading days this month."; display: block; color: var(--fg-muted); padding: 16px 0; }
   .cal-agenda li { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
   .cal-agenda li:last-child { border-bottom: 0; }
   .cal-agenda-main { flex: 1; min-width: 0; display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 10px 12px; color: inherit; text-decoration: none; }
@@ -133,7 +131,7 @@
 <div class="grid-auto" style="--min: 150px; margin-bottom: 16px;">
   <div class="card card--compact">
     <div class="label">Net P&amp;L</div>
-    <div class="value num {{if gt .MonthNet 0.0}}pnl-pos{{else if lt .MonthNet 0.0}}pnl-neg{{end}}">{{printf "%.2f" .MonthNet}}</div>
+    <div class="value num {{pnlSign .MonthNet}}">{{printf "%.2f" .MonthNet}}</div>
   </div>
   <div class="card card--compact">
     <div class="label">Gross P&amp;L</div>
@@ -157,7 +155,7 @@
 <table class="calendar">
   <thead>
     <tr>
-      <th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th class="th-week">Week</th>
+      <th scope="col">Sun</th><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th><th scope="col" class="th-week">Week</th>
     </tr>
   </thead>
   <tbody>
@@ -229,17 +227,17 @@
   </tbody>
 </table>
 </div>
-<ul class="cal-agenda">
+{{$any := false}}<ul class="cal-agenda">
   {{range $wi, $week := .Weeks}}
   {{$wt := index $.WeeklyTotals $wi}}
   {{range $di, $day := $week}}
     {{if and $day.InMonth (ne $di 6) $day.HasData}}
     {{$dayTo := $day.Date}}{{if eq $di 5}}{{$dayTo = $day.Date.AddDate 0 0 1}}{{end}}
-    <li class="cal-agenda-day">
+    {{$any = true}}<li class="cal-agenda-day">
       <a class="cal-agenda-main" href="/trades?from={{$day.Date.Format "2006-01-02"}}&to={{$dayTo.Format "2006-01-02"}}{{if $.FilterQS}}&{{$.FilterQS}}{{end}}&back={{$.CalendarBack}}">
         <span class="cal-agenda-date"><span class="dow">{{$day.Date.Format "Mon"}}</span> <span class="num">{{$day.Date.Day}}</span></span>
         <span class="cal-agenda-meta"><span class="num">{{$day.Trades}}</span> trades · <span class="num">{{$day.Wins}}W/{{$day.Losses}}L</span></span>
-        <span class="cal-agenda-pnl num {{if gt $day.NetPnl 0.0}}pnl-pos{{else if lt $day.NetPnl 0.0}}pnl-neg{{end}}">{{printf "%.2f" $day.NetPnl}}</span>
+        <span class="cal-agenda-pnl num {{pnlSign $day.NetPnl}}">{{printf "%.2f" $day.NetPnl}}</span>
       </a>
       <a class="cal-agenda-j" href="/journal/{{$day.Date.Format "2006-01-02"}}?back={{$.CalendarBack}}" title="{{if $day.HasJournal}}Journal entry{{else}}Add journal entry{{end}}">{{template "journal_icon" (journalState $day.HasJournal $day.JournalTag)}}</a>
     </li>
@@ -249,12 +247,13 @@
       <a class="cal-agenda-main" href="/trades?from={{$wt.MondayStr}}&to={{$wt.SundayStr}}{{if $.FilterQS}}&{{$.FilterQS}}{{end}}&back={{$.CalendarBack}}">
         <span class="cal-agenda-date">Week {{$wt.ISOWeek}}</span>
         <span class="cal-agenda-meta"><span class="num">{{$wt.Trades}}</span> trades</span>
-        <span class="cal-agenda-pnl num {{if gt $wt.NetPnl 0.0}}pnl-pos{{else if lt $wt.NetPnl 0.0}}pnl-neg{{end}}">{{printf "%.2f" $wt.NetPnl}}</span>
+        <span class="cal-agenda-pnl num {{pnlSign $wt.NetPnl}}">{{printf "%.2f" $wt.NetPnl}}</span>
       </a>
     </li>
     {{end}}
   {{end}}
   {{end}}
+  {{if not $any}}<li class="cal-agenda-day muted" style="padding: 14px 12px;">No trading days this month.</li>{{end}}
 </ul>
 <script nonce="{{$.Nonce}}">
   // Highlight today's cell with the accent ring. Done in JS so the template

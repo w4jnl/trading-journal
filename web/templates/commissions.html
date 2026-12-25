@@ -60,11 +60,11 @@
   <table class="rates">
     <thead>
       <tr>
-        <th>Asset class</th>
-        <th>Firm</th>
-        <th>Size</th>
-        <th class="tar">Current per side (USD)</th>
-        <th class="tar">History</th>
+        <th scope="col">Asset class</th>
+        <th scope="col">Firm</th>
+        <th scope="col">Size</th>
+        <th scope="col" class="tar">Current per side (USD)</th>
+        <th scope="col" class="tar">History</th>
       </tr>
     </thead>
     <tbody>
@@ -101,7 +101,7 @@
                       <input type="hidden" name="asset_class" value="{{$cell.AssetClass}}">
                       <input type="hidden" name="firm" value="{{$cell.Firm}}">
                       <input type="hidden" name="size_class" value="{{$cell.SizeClass}}">
-                      <button type="submit" class="btn btn--ghost btn--sm">Delete</button>
+                      <button type="submit" class="btn btn--secondary btn--sm">Delete</button>
                     </form>
                     {{end}}
                   </td>
@@ -176,14 +176,14 @@
   <table class="instruments">
     <thead>
       <tr>
-        <th>Symbol</th>
-        <th>Exchange</th>
-        <th class="tar">Tick</th>
-        <th class="tar">Tick value</th>
-        <th class="tar">Multiplier</th>
-        <th>Asset class</th>
-        <th>Size</th>
-        <th>Status</th>
+        <th scope="col">Symbol</th>
+        <th scope="col">Exchange</th>
+        <th scope="col" class="tar">Tick</th>
+        <th scope="col" class="tar">Tick value</th>
+        <th scope="col" class="tar">Multiplier</th>
+        <th scope="col">Asset class</th>
+        <th scope="col">Size</th>
+        <th scope="col">Status</th>
       </tr>
     </thead>
     <tbody>
@@ -193,19 +193,19 @@
           <td><strong>{{$i.SymbolRoot}}</strong></td>
           <td class="muted">{{if $i.Exchange}}{{derefStr $i.Exchange}}{{else}}—{{end}}</td>
           <td><input form="commissions-form" lang="en" type="number" step="0.0001" min="0"
-                     name="instrument.{{$i.SymbolRoot}}.tick_size"
+                     name="instrument.{{$i.SymbolRoot}}.tick_size" aria-label="Tick size, {{$i.SymbolRoot}}"
                      value="{{if $i.TickSize}}{{deref $i.TickSize}}{{end}}"
                      class="num" style="width: 80px; text-align: right;" {{if not $.CanEdit}}disabled{{end}}></td>
           <td><input form="commissions-form" lang="en" type="number" step="0.01" min="0"
-                     name="instrument.{{$i.SymbolRoot}}.tick_value"
+                     name="instrument.{{$i.SymbolRoot}}.tick_value" aria-label="Tick value, {{$i.SymbolRoot}}"
                      value="{{if $i.TickValue}}{{deref $i.TickValue}}{{end}}"
                      class="num" style="width: 80px; text-align: right;" {{if not $.CanEdit}}disabled{{end}}></td>
           <td><input form="commissions-form" lang="en" type="number" step="0.01" min="0"
-                     name="instrument.{{$i.SymbolRoot}}.multiplier"
+                     name="instrument.{{$i.SymbolRoot}}.multiplier" aria-label="Multiplier, {{$i.SymbolRoot}}"
                      value="{{if $i.Multiplier}}{{deref $i.Multiplier}}{{end}}"
                      class="num" style="width: 80px; text-align: right;" {{if not $.CanEdit}}disabled{{end}}></td>
           <td>
-            <select form="commissions-form" name="instrument.{{$i.SymbolRoot}}.asset_class" {{if not $.CanEdit}}disabled{{end}}>
+            <select form="commissions-form" name="instrument.{{$i.SymbolRoot}}.asset_class" aria-label="Asset class, {{$i.SymbolRoot}}" {{if not $.CanEdit}}disabled{{end}}>
               <option value="" {{if not $i.AssetClass}}selected{{end}}>—</option>
               {{range $.AssetClasses}}
                 <option value="{{.Code}}" {{if and $i.AssetClass (eq .Code (derefStr $i.AssetClass))}}selected{{end}}>{{.Label}}</option>
@@ -213,7 +213,7 @@
             </select>
           </td>
           <td>
-            <select form="commissions-form" name="instrument.{{$i.SymbolRoot}}.size_class" {{if not $.CanEdit}}disabled{{end}}>
+            <select form="commissions-form" name="instrument.{{$i.SymbolRoot}}.size_class" aria-label="Size class, {{$i.SymbolRoot}}" {{if not $.CanEdit}}disabled{{end}}>
               <option value="" {{if not $i.SizeClass}}selected{{end}}>—</option>
               {{range $.SizeClasses}}
                 <option value="{{.Code}}" {{if and $i.SizeClass (eq .Code (derefStr $i.SizeClass))}}selected{{end}}>{{.Label}}</option>

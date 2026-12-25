@@ -2,23 +2,26 @@
      by /import/assign's response. */}}
 {{define "import_outcome"}}
 {{if .ErrorMessage}}
+{{$n := importProblem .ErrorMessage}}
 <div class="card card--neg">
-  <strong>Failed:</strong> {{.ErrorMessage}}
-  {{if .DestinationPath}}<div class="muted" style="margin-top:6px;">moved to <code>{{.DestinationPath}}</code></div>{{end}}
+  <strong>Not imported.</strong> <span title="{{$n.Raw}}">{{$n.Summary}}</span>
+  {{if .DestinationPath}}<div class="muted" style="margin-top:6px;">The file is in <code>{{.DestinationPath}}</code>, with the reason beside it.</div>{{end}}
 </div>
 {{else}}
 <div class="card card--pos">
   <strong>Imported {{.Format}}</strong> —
-  <span class="num">{{.FillsParsed}}</span> fills parsed,
-  <span class="num">{{.ExecsInserted}}</span> new execs,
-  <span class="num">{{.AccountsCreated}}</span> new accounts,
-  <span class="num">{{.InstrumentsStubbed}}</span> new instrument stubs,
-  <span class="num">{{.TradesCreated}}</span> trades materialized.
+  <span class="num">{{.FillsParsed}}</span> rows read,
+  <span class="num">{{.ExecsInserted}}</span> new fills,
+  <span class="num">{{.TradesCreated}}</span> trades built.
   {{if gt .RowsSkipped 0}}<div class="import-problem" style="margin-top:6px;"><strong>{{.RowsSkipped}} rows left out:</strong> {{.SkipReason}}.</div>{{end}}
+  {{if gt .InstrumentsStubbed 0}}<div style="margin-top:6px;"><strong><span class="num">{{.InstrumentsStubbed}}</span> new instrument{{if ne .InstrumentsStubbed 1}}s{{end}}</strong> without tick size and value: their trades show no P&amp;L until an admin fills those in.</div>{{end}}
+  {{if gt .AccountsCreated 0}}<div style="margin-top:6px;"><strong><span class="num">{{.AccountsCreated}}</span> new account{{if ne .AccountsCreated 1}}s{{end}}</strong>: check the guessed firm and type, then confirm.</div>{{end}}
+  <div class="row-sm" style="margin-top:8px;">
+    {{if gt .AccountsCreated 0}}<a href="/accounts" class="btn btn--primary btn--sm">Confirm the accounts</a>{{end}}
+    {{if gt .InstrumentsStubbed 0}}<a href="/commissions" class="btn btn--primary btn--sm">Fill in the ticks</a>{{end}}
+    {{if gt .TradesCreated 0}}<a href="/trades" class="btn btn--secondary btn--sm">View trades</a>{{end}}
+  </div>
   <div class="muted" style="margin-top:6px;">moved to <code>{{.DestinationPath}}</code></div>
-  {{if gt .TradesCreated 0}}
-  <div style="margin-top:8px;"><a href="/trades" class="btn btn--secondary btn--sm">View trades →</a></div>
-  {{end}}
 </div>
 {{end}}
 {{end}}

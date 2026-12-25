@@ -235,6 +235,11 @@ func mistake(key string) *Label {
 // it from the database.
 func Analyze(day time.Time, tz *time.Location, today, history []Trade, plan *dayplan.Plan) *Report {
 	r := &Report{Date: day.Format("2006-01-02"), Trades: len(today)}
+	defer func() {
+		if r.Findings == nil {
+			r.Findings = []Finding{} // "nothing found" is an empty list to an API client
+		}
+	}()
 	ds := decisions(today)
 	r.Decisions = len(ds)
 	for _, d := range ds {

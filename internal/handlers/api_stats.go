@@ -184,6 +184,7 @@ func aggregateDailyStats(rows []models.DailyStat, admit func(int64) bool, tz *ti
 	for _, k := range keys {
 		it := byDate[k]
 		it.WinRate = winRatePtr(it.Wins, it.Losses)
+		it.Net, it.Gross, it.Commission = roundMoney(it.Net), roundMoney(it.Gross), roundMoney(it.Commission)
 		out = append(out, *it)
 	}
 	return out
@@ -214,6 +215,7 @@ func dailyStatsTotals(items []apiDailyStatsItem) apiDailyStatsTotals {
 		t.LargestWin = maxPtr(t.LargestWin, it.LargestWin)
 		t.LargestLoss = minPtr(t.LargestLoss, it.LargestLoss)
 	}
+	t.Net, t.Gross, t.Commission = roundMoney(t.Net), roundMoney(t.Gross), roundMoney(t.Commission)
 	t.WinRate = winRatePtr(t.Wins, t.Losses)
 	return t
 }

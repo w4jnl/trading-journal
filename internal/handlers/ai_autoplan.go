@@ -77,7 +77,7 @@ type autoPlanner struct {
 	tried map[string]time.Time
 }
 
-// RunAutoPlanner ticks until ctx ends. main.go starts it when AI tasks run.
+// RunAutoPlanner ticks until ctx ends. cmd/server starts it when AI tasks run.
 func (h *Handlers) RunAutoPlanner(ctx context.Context) {
 	t := time.NewTicker(autoPlanEvery)
 	defer t.Stop()

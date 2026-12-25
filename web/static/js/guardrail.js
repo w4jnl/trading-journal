@@ -10,11 +10,6 @@
 
   var EVERY = 15000;
 
-  function csrf() {
-    var m = document.querySelector('meta[name="csrf-token"]');
-    return m ? m.getAttribute("content") || "" : "";
-  }
-
   function canNotify() {
     return "Notification" in window && Notification.permission === "granted";
   }
@@ -42,7 +37,7 @@
     fetch("/nudges/take", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "X-CSRF-Token": csrf(), "Accept": "application/json" },
+      headers: { "Accept": "application/json" }, // base.html adds the CSRF token
     })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) { if (d && d.nudges) d.nudges.forEach(show); })

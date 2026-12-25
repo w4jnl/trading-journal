@@ -37,7 +37,7 @@ func TestApiTradeRowFrom(t *testing.T) {
 		Qty: 3, EntryPrice: 7410.25, NetPnl: &net, Status: "closed",
 		AccountName: "APEX-1", AccountFirm: &firm, HasJournal: true, GroupCount: 2,
 	}
-	b, err := json.Marshal(apiTradeRowFrom(row))
+	b, err := json.Marshal(apiTradeRowFrom(row, nil))
 	if err != nil {
 		t.Fatal(err)
 	}

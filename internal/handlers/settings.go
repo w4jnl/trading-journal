@@ -54,7 +54,7 @@ func (h *Handlers) SettingsPage(w http.ResponseWriter, r *http.Request) {
 // URL or log).
 func (h *Handlers) renderSettings(w http.ResponseWriter, r *http.Request, newKey string, pair *pairView) {
 	ctx := r.Context()
-	allKeys, err := h.Queries.ListAPIKeysForUser(ctx, userID(ctx))
+	allKeys, err := h.rq().ListAPIKeysForUser(ctx, userID(ctx))
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list api keys: %w", err))
 		return
@@ -62,7 +62,7 @@ func (h *Handlers) renderSettings(w http.ResponseWriter, r *http.Request, newKey
 	deviceKeys, keys := deviceKeysOf(allKeys)
 	// Account-visibility selector: active accounts only (retired accounts are
 	// already hidden from stats, so listing them here would be misleading).
-	accounts, err := h.Queries.ListAccounts(ctx, userID(ctx))
+	accounts, err := h.rq().ListAccounts(ctx, userID(ctx))
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list accounts: %w", err))
 		return
@@ -80,10 +80,10 @@ func (h *Handlers) renderSettings(w http.ResponseWriter, r *http.Request, newKey
 	var tsxCreds *models.TopstepxCredential
 	var tsxSyncs []topstepxSyncRow
 	if h.TopstepxSync != nil {
-		if c, err := h.Queries.GetTopstepxCredentials(ctx, userID(ctx)); err == nil {
+		if c, err := h.rq().GetTopstepxCredentials(ctx, userID(ctx)); err == nil {
 			tsxCreds = &c
 			uid := userID(ctx)
-			if rows, err := h.Queries.ListLastAPISyncPerAccount(ctx, models.ListLastAPISyncPerAccountParams{
+			if rows, err := h.rq().ListLastAPISyncPerAccount(ctx, models.ListLastAPISyncPerAccountParams{
 				UserID: &uid, SyncType: "topstepx_api",
 			}); err == nil {
 				nameByID := map[int64]string{}
@@ -111,7 +111,7 @@ func (h *Handlers) renderSettings(w http.ResponseWriter, r *http.Request, newKey
 	var ibkrGateways []ibkrGatewayRow
 	var ibkrSyncs []topstepxSyncRow // same row shape as the TopstepX table
 	if h.IbkrSync != nil {
-		gws, err := h.Queries.ListIbkrGatewaysForUser(ctx, userID(ctx))
+		gws, err := h.rq().ListIbkrGatewaysForUser(ctx, userID(ctx))
 		if err == nil {
 			states := h.IbkrSync.GatewayStates(userID(ctx))
 			for _, gw := range gws {
@@ -126,7 +126,7 @@ func (h *Handlers) renderSettings(w http.ResponseWriter, r *http.Request, newKey
 			}
 		}
 		uid := userID(ctx)
-		if rows, err := h.Queries.ListLastAPISyncPerAccount(ctx, models.ListLastAPISyncPerAccountParams{
+		if rows, err := h.rq().ListLastAPISyncPerAccount(ctx, models.ListLastAPISyncPerAccountParams{
 			UserID: &uid, SyncType: "ibkr_api",
 		}); err == nil {
 			nameByID := map[int64]string{}
@@ -288,7 +288,7 @@ func (h *Handlers) SettingsAccountVisibilitySave(w http.ResponseWriter, r *http.
 			included[id] = true
 		}
 	}
-	accounts, err := h.Queries.ListAccounts(ctx, userID(ctx))
+	accounts, err := h.rq().ListAccounts(ctx, userID(ctx))
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list accounts: %w", err))
 		return

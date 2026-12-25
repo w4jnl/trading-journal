@@ -143,7 +143,7 @@
     {{end}}
     {{end}}
     {{if not $.TodayPlan}}
-    <a class="dash-plan" href="/journal/{{$.TodayDate}}?back=%2Fdashboard#day-plan" title="Today's pre-market plan">No plan for today yet · write it →</a>
+    <a class="dash-plan" href="/journal/{{$.TodayDate}}?back={{$.PageURL}}#day-plan" title="Today's pre-market plan">No plan for today yet · write it →</a>
     {{end}}
   </section>
 </div>
@@ -159,7 +159,7 @@
         {{if .WrittenLate}}<span class="pill plan-late" title="The plan was saved after the day's first entry, so it records the day rather than planning it">written after the first trade</span>{{else if .EditedLate}}<span class="pill plan-late" title="The plan was changed after the day's first entry">edited after the first trade</span>{{end}}
       {{end}}
     </span>
-    <a class="card-title__action" href="/journal/{{$.TodayDate}}?back=%2Fdashboard#day-plan">Edit the plan →</a>
+    <a class="card-title__action" href="/journal/{{$.TodayDate}}?back={{$.PageURL}}#day-plan">Edit the plan →</a>
   </div>
   {{template "plan_readout" .}}
 </section>
@@ -270,7 +270,7 @@
     <div class="table-scroll">
       <table>
         <thead>
-          <tr><th>Exit</th><th>Account</th><th>Symbol</th><th>Dir</th><th class="tabular">Net P&amp;L</th></tr>
+          <tr><th scope="col">Exit</th><th scope="col">Account</th><th scope="col">Symbol</th><th scope="col">Dir</th><th scope="col" class="tabular">Net P&amp;L</th></tr>
         </thead>
         <tbody>
           {{range .RecentTrades}}

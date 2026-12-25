@@ -222,9 +222,9 @@
     if (linkForm && linkBtn && groupSel) {
       linkBtn.addEventListener('click', () => {
         const ticked = boxes().filter((b) => b.checked);
-        if (ticked.length === 0) { alert('Tick at least one trade first.'); return; }
+        if (ticked.length === 0) { toast('Tick at least one trade first.', { kind: 'warn' }); return; }
         const gid = groupSel.value;
-        if (!gid) { alert('Pick a group entry first.'); return; }
+        if (!gid) { toast('Pick a group note first.', { kind: 'warn' }); groupSel.focus(); return; }
         linkForm.querySelectorAll('input[name="trade_id"]').forEach((n) => n.remove());
         ticked.forEach((b) => {
           const hidden = document.createElement('input');
@@ -316,7 +316,7 @@
   .sel-bar.active { display: flex; }
   /* Retired-toggle row sits where the bare "<N> closed trades" copy used to. */
   .retired-toggle-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-  .retired-toggle { color: var(--accent); font-size: 12px; }
+  .retired-toggle { color: var(--accent-text); font-size: 12px; }
   .retired-toggle:hover { text-decoration: underline; }
   .retired-toggle-note { color: var(--fg-subtle); font-size: 12px; font-style: italic; }
   /* Retired-row dimming + pill — keeps the row scannable but visually
@@ -391,8 +391,8 @@
   <table class="trades-table">
     <thead>
       <tr>
-        <th class="col-sel c-sel"><input type="checkbox" id="sel-all" title="Select all on this page" aria-label="Select all trades on this page"></th>
-        <th class="c-j"></th>
+        <th scope="col" class="col-sel c-sel"><input type="checkbox" id="sel-all" title="Select all on this page" aria-label="Select all trades on this page"></th>
+        <th scope="col" class="c-j"><span class="sr-only">Note</span></th>
         {{template "sort_th" (dict "Label" "Entry time" "Col" "entry" "Class" "c-time" "Sort" $sort "Dir" $dir "Refs" $refs)}}
         {{template "sort_th" (dict "Label" "Account" "Col" "account" "Class" "c-acct" "Sort" $sort "Dir" $dir "Refs" $refs)}}
         {{template "sort_th" (dict "Label" "Symbol" "Col" "symbol" "Class" "c-sym" "Sort" $sort "Dir" $dir "Refs" $refs)}}
@@ -405,7 +405,7 @@
         {{template "sort_th" (dict "Label" "Comm" "Col" "comm" "Class" "tabular c-comm" "Sort" $sort "Dir" $dir "Refs" $refs)}}
         {{template "sort_th" (dict "Label" "Net P&L" "Col" "net" "Class" "tabular c-net" "Sort" $sort "Dir" $dir "Refs" $refs)}}
         {{template "sort_th" (dict "Label" "Risk" "Col" "r" "Class" "tabular c-r" "Sort" $sort "Dir" $dir "Refs" $refs)}}
-        <th class="tabular c-bal" title="Account balance after this trade">Bal after</th>
+        <th scope="col" class="tabular c-bal" title="Account balance after this trade">Bal after</th>
       </tr>
     </thead>
     <tbody>
@@ -435,7 +435,7 @@
         <td class="tabular num c-entry" data-label="Entry">{{printf "%.2f" .EntryPrice}}</td>
         <td class="tabular num c-exit" data-label="Exit">{{if .ExitPrice}}{{printf "%.2f" (deref .ExitPrice)}}{{else}}—{{end}}</td>
         <td class="tabular num c-gross" data-label="Gross">{{pnlClass .GrossPnl}}</td>
-        <td class="tabular num muted c-comm" data-label="Comm">{{if .Commission}}{{printf "%.2f" (deref .Commission)}}{{else}}—{{end}}</td>
+        <td class="tabular num muted c-comm" data-label="Comm">{{comm .Commission .GrossPnl}}</td>
         <td class="tabular num c-net" data-label="Net">{{pnlChip .NetPnl}}</td>
         {{$row := .}}<td class="tabular num c-r" data-label="Risk" title="R: net P&amp;L over the planned risk · path: heat left, best seen right, exit as the dot">{{$r := rMultiple $row.NetPnl $row.PlannedRisk}}{{$path := $row.Path}}{{if $row.PastStop}}<span class="past-stop-dot past-stop-dot--lead" title="Past the stop: heat −{{printf "%.2f" (deref $row.MaePnl)}} against a planned risk of {{printf "%.2f" (deref $row.PlannedRisk)}}"></span>{{end}}{{if $r}}<span class="{{pnlSign (deref $row.NetPnl)}}">{{$r}}</span>{{end}}{{with $path}} <span class="path" title="{{.Title}}"><span class="path__heat" style="width: {{.HeatPct}}%"></span><span class="path__gain" style="width: {{.GainPct}}%"></span><span class="path__exit {{.Sign}}" style="left: {{.ExitPct}}%"></span></span>{{end}}{{if and (not $r) (not $path)}}<span class="muted">—</span>{{end}}</td>
         <td class="tabular num c-bal" data-label="Bal after">{{$bal := index $.TradeBalances .ID}}{{if $bal}}{{printf "%.2f" (deref $bal)}}{{else}}<span class="muted">—</span>{{end}}</td>
@@ -450,9 +450,9 @@
         <td colspan="8" class="c-tot-label"><span class="num">{{.Totals.Count}}</span> trades in this filter · <span class="pnl-pos num">{{.Totals.Wins}}W</span><span class="muted">/</span><span class="pnl-neg num">{{.Totals.Losses}}L</span>{{with .Totals}}{{if .Planned}} · planned <span class="num">{{.Planned}}</span>{{if .RCount}} · avg <span class="num {{pnlSign .AvgR}}">{{printf "%+.2fR" .AvgR}}</span>{{end}}{{if .PastStop}} · <span class="past-stop-dot past-stop-dot--inline"></span>past stop <span class="num pnl-neg">{{.PastStop}}</span>{{end}}{{end}}{{if gt .MeasuredMfe 0.0}} · exit kept <span class="num">{{printf "%.0f%%" (mul .ExitKept 100.0)}}</span> <span class="subtle">of <span class="num">{{.Measured}}</span> measured</span>{{end}}{{end}}</td>
         <td class="c-entry"></td>
         <td class="c-exit"></td>
-        <td class="tabular num c-gross {{if gt .Totals.Gross 0.0}}pnl-pos{{else if lt .Totals.Gross 0.0}}pnl-neg{{end}}">{{printf "%.2f" .Totals.Gross}}</td>
+        <td class="tabular num c-gross {{pnlSign .Totals.Gross}}">{{printf "%.2f" .Totals.Gross}}</td>
         <td class="tabular num muted c-comm">{{printf "%.2f" .Totals.Commission}}</td>
-        <td class="tabular num c-net {{if gt .Totals.Net 0.0}}pnl-pos{{else if lt .Totals.Net 0.0}}pnl-neg{{end}}" data-label="Net">{{printf "%.2f" .Totals.Net}}</td>
+        <td class="tabular num c-net {{pnlSign .Totals.Net}}" data-label="Net">{{printf "%.2f" .Totals.Net}}</td>
         <td class="c-r"></td>
         <td class="c-bal"></td>
       </tr>
@@ -481,19 +481,19 @@
   <table class="trades-table sets-table">
     <thead>
       <tr>
-        <th class="c-x"></th>
-        <th class="c-j"></th>
+        <th scope="col" class="c-x"><span class="sr-only">Accounts</span></th>
+        <th scope="col" class="c-j"><span class="sr-only">Note</span></th>
         {{template "sort_th" (dict "Label" "Entry time" "Col" "entry" "Class" "c-time" "Sort" $sort "Dir" $dir "Refs" $refs)}}
-        <th class="c-set">Decision</th>
-        <th class="c-dir">Dir</th>
-        <th class="c-hz" title="How long the decision was held, first entry to last exit across the accounts">Horizon</th>
-        <th class="tabular c-acc" title="Accounts in the set">Accts</th>
-        <th class="tabular c-qty">Qty</th>
-        <th class="tabular c-entry" title="Average entry across the accounts, with the spread between the best and worst fill">Entry avg</th>
-        <th class="tabular c-exit" title="Average exit across the accounts">Exit avg</th>
-        <th class="tabular c-comm">Comm</th>
+        <th scope="col" class="c-set">Decision</th>
+        <th scope="col" class="c-dir">Dir</th>
+        <th scope="col" class="c-hz" title="How long the decision was held, first entry to last exit across the accounts">Horizon</th>
+        <th scope="col" class="tabular c-acc" title="Accounts in the set">Accts</th>
+        <th scope="col" class="tabular c-qty">Qty</th>
+        <th scope="col" class="tabular c-entry" title="Average entry across the accounts, with the spread between the best and worst fill">Entry avg</th>
+        <th scope="col" class="tabular c-exit" title="Average exit across the accounts">Exit avg</th>
+        <th scope="col" class="tabular c-comm">Comm</th>
         {{template "sort_th" (dict "Label" "Net P&L" "Col" "net" "Class" "tabular c-net" "Sort" $sort "Dir" $dir "Refs" $refs)}}
-        <th class="tabular c-r" title="R: net over the planned risk summed across the set · path: heat left, best seen right, exit as the dot, averaged over the legs">Risk</th>
+        <th scope="col" class="tabular c-r" title="R: net over the planned risk summed across the set · path: heat left, best seen right, exit as the dot, averaged over the legs">Risk</th>
       </tr>
     </thead>
     <tbody>
@@ -515,7 +515,7 @@
         <td class="tabular num c-qty" data-label="Qty">{{.Qty}}</td>
         <td class="tabular num c-entry" data-label="Entry">{{printf "%.2f" .EntryAvg}}{{if gt .Spread 0.0}} <span class="subtle" title="Spread between the best and worst entry">±{{printf "%g" .Spread}}</span>{{end}}</td>
         <td class="tabular num c-exit" data-label="Exit">{{if .ExitAvg}}{{printf "%.2f" (deref .ExitAvg)}}{{else}}—{{end}}</td>
-        <td class="tabular num muted c-comm" data-label="Comm">{{if .Commission}}{{printf "%.2f" (deref .Commission)}}{{else}}—{{end}}</td>
+        <td class="tabular num muted c-comm" data-label="Comm">{{comm .Commission .GrossPnl}}</td>
         <td class="tabular num c-net" data-label="Net">{{pnlChip .NetPnl}}</td>
         <td class="tabular num c-r" data-label="Risk" title="R: net over the planned risk summed across the set · path: heat left, best seen right, exit as the dot, averaged over the legs">{{if .PastStop}}<span class="past-stop-dot past-stop-dot--lead" title="At least one account went past its planned stop"></span>{{end}}{{$r := .RMultiple}}{{$path := .Path}}{{if $r}}<span class="{{pnlSign (deref $s.NetPnl)}}">{{printf "%+.2fR" (deref $r)}}</span>{{end}}{{with $path}} <span class="path" title="{{.Title}}"><span class="path__heat" style="width: {{.HeatPct}}%"></span><span class="path__gain" style="width: {{.GainPct}}%"></span><span class="path__exit {{.Sign}}" style="left: {{.ExitPct}}%"></span></span>{{end}}{{if and (not $r) (not $path)}}<span class="muted">—</span>{{end}}</td>
       </tr>
@@ -539,7 +539,7 @@
         <td class="tabular num c-qty" data-label="Qty">{{.Qty}}</td>
         <td class="tabular num c-entry" data-label="Entry">{{printf "%.2f" .EntryPrice}}</td>
         <td class="tabular num c-exit" data-label="Exit">{{if .ExitPrice}}{{printf "%.2f" (deref .ExitPrice)}}{{else}}—{{end}}</td>
-        <td class="tabular num muted c-comm" data-label="Comm">{{if .Commission}}{{printf "%.2f" (deref .Commission)}}{{else}}—{{end}}</td>
+        <td class="tabular num muted c-comm" data-label="Comm">{{comm .Commission .GrossPnl}}</td>
         <td class="tabular num c-net" data-label="Net">{{pnlChip .NetPnl}}</td>
         <td class="tabular num c-r" data-label="Risk">{{$r := rMultiple $row.NetPnl $row.PlannedRisk}}{{$path := $row.Path}}{{if $row.PastStop}}<span class="past-stop-dot past-stop-dot--lead" title="Past the stop"></span>{{end}}{{if $r}}<span class="{{pnlSign (deref $row.NetPnl)}}">{{$r}}</span>{{end}}{{with $path}} <span class="path" title="{{.Title}}"><span class="path__heat" style="width: {{.HeatPct}}%"></span><span class="path__gain" style="width: {{.GainPct}}%"></span><span class="path__exit {{.Sign}}" style="left: {{.ExitPct}}%"></span></span>{{end}}{{if and (not $r) (not $path)}}<span class="muted">—</span>{{end}}</td>
       </tr>
@@ -552,7 +552,7 @@
     <tfoot>
       <tr class="totals">
         <td colspan="11" class="c-tot-label"><span class="num">{{.Units}}</span> decisions · <span class="num">{{.Totals.Count}}</span> trades in this filter · <span class="pnl-pos num">{{.Totals.Wins}}W</span><span class="muted">/</span><span class="pnl-neg num">{{.Totals.Losses}}L</span>{{with .Totals}}{{if .Planned}} · planned <span class="num">{{.Planned}}</span>{{if .RCount}} · avg <span class="num {{pnlSign .AvgR}}">{{printf "%+.2fR" .AvgR}}</span>{{end}}{{if .PastStop}} · <span class="past-stop-dot past-stop-dot--inline"></span>past stop <span class="num pnl-neg">{{.PastStop}}</span>{{end}}{{end}}{{if gt .MeasuredMfe 0.0}} · exit kept <span class="num">{{printf "%.0f%%" (mul .ExitKept 100.0)}}</span>{{end}}{{end}}</td>
-        <td class="tabular num c-net {{if gt .Totals.Net 0.0}}pnl-pos{{else if lt .Totals.Net 0.0}}pnl-neg{{end}}" data-label="Net">{{printf "%.2f" .Totals.Net}}</td>
+        <td class="tabular num c-net {{pnlSign .Totals.Net}}" data-label="Net">{{printf "%.2f" .Totals.Net}}</td>
         <td class="c-r"></td>
       </tr>
     </tfoot>
@@ -578,7 +578,7 @@
      plus the page's Sort / Dir / Refs. */}}
 {{define "sort_th"}}
 {{- $active := eq .Sort .Col -}}
-<th class="{{.Class}}{{if $active}} sorted{{end}}"{{if $active}} aria-sort="{{if eq .Dir "asc"}}ascending{{else}}descending{{end}}"{{end}}>
+<th scope="col" class="{{.Class}}{{if $active}} sorted{{end}}"{{if $active}} aria-sort="{{if eq .Dir "asc"}}ascending{{else}}descending{{end}}"{{end}}>
   <a class="sort-link" href="{{index .Refs .Col}}" title="Sort by {{.Label}}">{{.Label}}{{if $active}}<span class="sort-arrow" aria-hidden="true">{{if eq .Dir "asc"}}▲{{else}}▼{{end}}</span>{{end}}</a>
 </th>
 {{end}}

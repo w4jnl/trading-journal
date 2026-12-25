@@ -19,6 +19,8 @@ var (
 	reMissingCol = regexp.MustCompile(`missing column "([^"]+)"`)
 	// reSkippedRows matches the summary tail written when a parser left rows out on purpose.
 	reSkippedRows = regexp.MustCompile(`skipped_rows=(\d+) \((.+)\)$`)
+	// reImportCounts matches the counters of a successful import (Outcome.errorOrSummary).
+	reImportCounts = regexp.MustCompile(`^parsed=(\d+) inserted=(\d+) new_accounts=(\d+) new_instruments=(\d+)`)
 )
 
 // humanizeImportMessage turns the importer's error chain ("parse: row 12:
@@ -55,6 +57,19 @@ func humanizeImportMessage(msg *string) importNote {
 	case reSkippedRows.MatchString(body):
 		m := reSkippedRows.FindStringSubmatch(body)
 		n.Summary = fmt.Sprintf("Imported, but %s rows were left out: %s.", m[1], m[2])
+	case reImportCounts.MatchString(body):
+		m := reImportCounts.FindStringSubmatch(body)
+		parts := []string{m[1] + " rows read", m[2] + " new fills"}
+		if m[2] == "0" {
+			parts[1] = "nothing new"
+		}
+		if m[3] != "0" {
+			parts = append(parts, "new accounts: "+m[3])
+		}
+		if m[4] != "0" {
+			parts = append(parts, "new instruments: "+m[4])
+		}
+		n.Summary = strings.Join(parts, ", ")
 	case strings.Contains(body, "already orders-imported"), strings.Contains(body, "already trades-imported"),
 		strings.Contains(body, "no Order ID column to match"):
 		n.Summary = body // written for people already

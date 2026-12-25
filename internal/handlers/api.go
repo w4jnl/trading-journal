@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// APIMux builds the /api/v1 route table. It's mounted at "/api/" in main.go and
+// APIMux builds the /api/v1 route table. It's mounted at "/api/" in cmd/server and
 // wrapped by auth.APIKeyAuth.Middleware, which injects the key's user into the
 // request context - so every handler below can use userID(ctx) and reuse the
 // same user-scoped loaders the HTML app uses. Patterns are the FULL path
@@ -34,7 +34,7 @@ func (h *Handlers) APIMux() *http.ServeMux {
 	m.HandleFunc("GET /api/v1/nudges", h.APINudgesList)
 	m.HandleFunc("POST /api/v1/nudges/seen", h.APINudgesSeen)
 	m.HandleFunc("POST /api/v1/nudges/{id}/seen", h.APINudgeSeen)
-	// GET /api/v1/events is mounted in main.go, outside the write timeout.
+	// GET /api/v1/events is mounted in cmd/server, outside the write timeout.
 	m.HandleFunc("PUT /api/v1/settings", h.APISettingsSave)
 	m.HandleFunc("GET /api/v1/stats/daily", h.APIStatsDaily)
 	m.HandleFunc("GET /api/v1/analytics/summary", h.APIAnalyticsSummary)
@@ -226,7 +226,7 @@ func apiTradesFrom(trades []linkedTrade) []apiTrade {
 }
 
 func apiSummaryFrom(s GroupSummary) apiSummary {
-	return apiSummary{Trades: s.N, Net: s.Net, Gross: s.Gross, Commission: s.Commission, Wins: s.Wins, Losses: s.Losses}
+	return apiSummary{Trades: s.N, Net: roundMoney(s.Net), Gross: roundMoney(s.Gross), Commission: roundMoney(s.Commission), Wins: s.Wins, Losses: s.Losses}
 }
 
 // attachmentRefRe matches the /journal/attachments/{id} URLs embedded in journal

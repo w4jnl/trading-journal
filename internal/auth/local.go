@@ -28,7 +28,7 @@ type LocalAuth struct {
 	// LoginTemplate renders the login page. Provided by main so the existing
 	// renderPage / template machinery is reused. Receives template data
 	// like {"Error": "...", "Username": "alice"}.
-	LoginTemplate func(w http.ResponseWriter, data map[string]any)
+	LoginTemplate func(w http.ResponseWriter, r *http.Request, data map[string]any)
 
 	// limiter throttles failed logins per (username, client IP); created on
 	// first use so struct-literal construction keeps working.
@@ -83,7 +83,7 @@ func (a *LocalAuth) GetLogin(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, nextOr("/", r.URL.Query().Get("next")), http.StatusSeeOther)
 		return
 	}
-	a.renderLogin(w, "", "", r.URL.Query().Get("next"))
+	a.renderLogin(w, r, "", "", r.URL.Query().Get("next"))
 }
 
 // PostLogin verifies username + password, opens a session, sets the cookie,
@@ -105,7 +105,7 @@ func (a *LocalAuth) PostLogin(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("login throttled", "username", username, "ip", clientIP(r), "retry_after_s", secs)
 		w.Header().Set("Retry-After", fmt.Sprint(secs))
 		w.WriteHeader(http.StatusTooManyRequests)
-		a.renderLogin(w, username, fmt.Sprintf("Too many failed attempts. Try again in %d seconds.", secs), next)
+		a.renderLogin(w, r, username, fmt.Sprintf("Too many failed attempts. Try again in %d seconds.", secs), next)
 		return
 	}
 	user, err := a.verify(r.Context(), username, password)
@@ -114,7 +114,7 @@ func (a *LocalAuth) PostLogin(w http.ResponseWriter, r *http.Request) {
 		// Don't reveal whether it was username or password that failed —
 		// constant-time-ish equivalence at the UX layer.
 		slog.Info("login failed", "username", username, "err", err)
-		a.renderLogin(w, username, "Invalid username or password.", next)
+		a.renderLogin(w, r, username, "Invalid username or password.", next)
 		return
 	}
 
@@ -206,14 +206,14 @@ func (a *LocalAuth) verify(ctx context.Context, username, password string) (*Use
 	}, nil
 }
 
-func (a *LocalAuth) renderLogin(w http.ResponseWriter, username, errMsg, next string) {
+func (a *LocalAuth) renderLogin(w http.ResponseWriter, r *http.Request, username, errMsg, next string) {
 	if a.LoginTemplate == nil {
 		// Fallback for tests / before main wires the template.
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = fmt.Fprintf(w, `<html><body><form method=post><input name=username value=%q><input type=password name=password><input type=hidden name=next value=%q><button>Sign in</button></form><p>%s</p></body></html>`, username, next, errMsg)
 		return
 	}
-	a.LoginTemplate(w, map[string]any{
+	a.LoginTemplate(w, r, map[string]any{
 		"Username": username,
 		"Error":    errMsg,
 		"Next":     next,

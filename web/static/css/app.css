@@ -42,8 +42,10 @@
 
   /* Text */
   --fg:         #18181b;
-  --fg-muted:   #71717a;
-  --fg-subtle:  #8b8b93; /* ~3:1 on --bg; decorative micro-text only (full AA would collapse the 3-tier text hierarchy) */
+  /* Three tiers of text, each at least 4.5:1 on every surface above
+     (TestTokenContrast checks the pairs in both themes). */
+  --fg-muted:   #5b5b64;
+  --fg-subtle:  #6f6f78;
   --fg-inverse: #fafafa;
 
   /* Border */
@@ -58,6 +60,7 @@
   --accent:        #12999D;
   --accent-fg:     #ffffff;
   --accent-hover:  #0B6063;
+  --accent-fill:   #0f7f84; /* solid fills that carry text: white on --accent is 3.5:1 */
   --accent-soft:   #E5F4F4;
   --accent-strong: #0B6063;
 
@@ -81,9 +84,11 @@
   --neg-text:    #b91c1c;
   --warn-text:   #9a3412;
   --info-text:   #1e40af;
-  --accent-text: #0f7f84;
+  --accent-text: #0d757a;
   --on-pos:      #ffffff;
   --on-neg:      #ffffff;
+  --on-warn:     #ffffff;
+  --on-info:     #ffffff;
   --warn-soft:  #fffbeb;
   --warn-border:#fde68a;
   --info:       #2563eb;
@@ -129,6 +134,7 @@
   /* Motion */
   --t-fast: 120ms ease-out;
   --t-med:  180ms ease-out;
+  --t-hide: 180ms; /* how long a closing drawer stays visible: --t-med's length */
 
   /* Spacing scale */
   --gap-xs:  4px;
@@ -195,8 +201,8 @@
   --backdrop:   rgba(0, 0, 0, 0.65);
 
   --fg:         #fafafa;
-  --fg-muted:   #a1a1aa;
-  --fg-subtle:  #71717a;
+  --fg-muted:   #a8a8b1;
+  --fg-subtle:  #8c8c96;
   --fg-inverse: #18181b;
 
   --border:        #27272a;
@@ -205,6 +211,7 @@
   --accent:        #2EBABE;
   --accent-fg:     #0a0a0b; /* near-black on the teal: white measured 2.4:1 */
   --accent-hover:  #A8DCDD;
+  --accent-fill:   #2EBABE;
   --accent-soft:   rgba(46, 186, 190, 0.16);
   --accent-strong: #A8DCDD;
 
@@ -221,12 +228,14 @@
   /* Dark surfaces: the base sentiment colours already clear 4.5:1 on the
      page background, so text reuses them; solid fills take dark text. */
   --pos-text:    var(--pos);
-  --neg-text:    var(--neg);
+  --neg-text:    #f87171; /* --neg itself is 4.4:1 on a raised card with its own tint */
   --warn-text:   var(--warn);
   --info-text:   var(--info);
   --accent-text: var(--accent);
   --on-pos:      #052e16;
-  --on-neg:      #450a0a;
+  --on-neg:      #2b0505;
+  --on-warn:     #1f1300;
+  --on-info:     #06182f;
   --warn-soft:  rgba(245, 158, 11, 0.12);
   --warn-border:rgba(245, 158, 11, 0.30);
   --info:       #60a5fa;
@@ -245,14 +254,13 @@
   --cal-neg-2: rgba(239, 68, 68, 0.18);
   --cal-neg-3: rgba(239, 68, 68, 0.32);
   --cal-neg-4: rgba(239, 68, 68, 0.50);
-  /* Dark theme: cells are already low-luminance overlays on a dark
-     background, so the standard sentiment colours have plenty of
-     contrast — pass them through unchanged. */
-  --cal-text-pos:        var(--pos);
-  --cal-text-pos-strong: var(--pos);
-  --cal-text-neg:        var(--neg);
-  --cal-text-neg-strong: var(--neg);
-  --cal-meta-on-tint:    var(--fg-muted);
+  /* Dark theme: the sentiment colours read well on the faint cells; on
+     the strong ones text and tint come too close, so those take pale text. */
+  --cal-text-pos:        #4ade80;
+  --cal-text-pos-strong: #dcfce7;
+  --cal-text-neg:        #fca5a5;
+  --cal-text-neg-strong: #fee2e2;
+  --cal-meta-on-tint:    #d4d4d8;
 
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.30);
   --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.40);
@@ -264,7 +272,26 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* The attribute wins over any display a component sets: a .btn is
+   inline-flex, and without this a hidden one shows. */
+[hidden] { display: none !important; }
+
 html, body { margin: 0; padding: 0; }
+
+/* Text for screen readers only. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+/* The first Tab stop: jumps over the navigation. Off-screen until focused. */
+.skip-link {
+  position: fixed; left: 16px; top: -60px; z-index: var(--z-toast);
+  padding: 8px 14px; border-radius: var(--r-md);
+  background: var(--accent-fill); color: var(--accent-fg); font-weight: var(--fw-semibold);
+}
+.skip-link:focus { top: 16px; color: var(--accent-fg); }
+main:focus, .trade-sheet:focus { outline: none; } /* moved to by script, never by Tab */
 
 html {
   font-family: var(--font-sans);
@@ -282,7 +309,7 @@ body {
   line-height: 1.55;
 }
 
-a { color: var(--accent); text-decoration: none; }
+a { color: var(--accent-text); text-decoration: none; }
 a:hover { color: var(--accent-hover); }
 
 h1, h2, h3, h4 { color: var(--fg); margin-top: 0; line-height: 1.25; font-weight: var(--fw-semibold); }
@@ -327,6 +354,8 @@ hr {
   grid-template-columns: var(--sidebar-w) 1fr;
   min-height: 100vh;
 }
+/* No navigation (the sign-in page): one centred column. */
+.app-shell--bare { grid-template-columns: 1fr; }
 
 .sidebar {
   background: var(--bg-elev);
@@ -382,10 +411,14 @@ hr {
   transition: background var(--t-fast), color var(--t-fast);
   white-space: nowrap;
 }
+/* The same look on a button (Search, Theme). */
+.sidebar .sidebar-footer button.sidebar-link { background: transparent; border: 0; width: 100%; text-align: left; cursor: pointer; padding: 0 10px; color: var(--fg-muted); }
+.sidebar .sidebar-footer button.sidebar-link:hover { background: var(--bg-hover); color: var(--fg); }
+.sidebar-nav { display: flex; flex-direction: column; gap: 4px; }
 .sidebar-link:hover { background: var(--bg-hover); color: var(--fg); }
 .sidebar-link.active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .sidebar-link .nav-icon { width: 16px; height: 16px; flex: 0 0 auto; }
 
@@ -505,9 +538,10 @@ hr {
   padding: 32px 32px 48px;
 }
 
-/* Mobile nav toggle (CSS-only checkbox) */
-.nav-toggle-input { display: none; }
-.nav-toggle, .nav-backdrop { display: none; }
+/* Mobile nav: the button opens the drawer (base.html sets data-nav on the
+   shell). A closed drawer is visibility:hidden, so its links leave the tab
+   order along with the screen. */
+.nav-toggle.btn, .nav-backdrop { display: none; }
 
 @media (max-width: 768px) {
   .app-shell { grid-template-columns: 1fr; }
@@ -515,17 +549,19 @@ hr {
     position: fixed;
     left: -240px;
     width: 240px;
-    transition: left var(--t-med);
+    visibility: hidden;
+    transition: left var(--t-med), visibility 0s linear var(--t-hide);
     box-shadow: var(--shadow-2);
   }
-  .nav-toggle {
+  .nav-toggle.btn {
     display: inline-flex;
     position: fixed;
     top: 12px;
     left: 12px;
     z-index: var(--z-nav-toggle);
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
     align-items: center;
     justify-content: center;
     background: var(--bg-elev);
@@ -535,26 +571,25 @@ hr {
     cursor: pointer;
     color: var(--fg);
   }
-  .nav-toggle-input:checked ~ .sidebar { left: 0; }
-  .nav-toggle-input:checked ~ .nav-backdrop {
+  [data-nav="open"] > .sidebar { left: 0; visibility: visible; transition: left var(--t-med); }
+  [data-nav="open"] > .nav-backdrop {
     display: block;
     position: fixed;
     inset: 0;
     background: var(--backdrop);
     z-index: var(--z-nav-backdrop);
   }
-  .app-content { padding: 64px 16px 32px; }
+  .sidebar-brand { padding: 10px 10px 18px 52px; } /* clear of the menu button */
+  .app-content { padding: 68px 16px 32px; }
 }
 
 /* ---- Layout utilities ----------------------------------------------------- */
 
 .stack { display: flex; flex-direction: column; gap: 12px; }
-.stack-sm { display: flex; flex-direction: column; gap: 8px; }
-.stack-lg { display: flex; flex-direction: column; gap: 24px; }
 
 .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .row-sm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.row-end { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 
 .grid-auto {
@@ -563,10 +598,9 @@ hr {
   gap: var(--gap, 12px);
 }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap, 12px); }
-.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--gap, 12px); }
 
 @media (max-width: 768px) {
-  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .grid-2 { grid-template-columns: 1fr; }
   /* Auto-fit can keep packing too tight on narrow viewports; collapse early. */
   .grid-auto { grid-template-columns: 1fr 1fr !important; }
 }
@@ -616,7 +650,7 @@ hr {
   box-shadow: var(--shadow-1);
 }
 .card--compact { padding: 12px; }
-.card--flat    { box-shadow: none; }
+
 .card--bare    { padding: 0; }
 .card--accent  { border-left: 3px solid var(--accent); }
 .card--pos     { border-left: 3px solid var(--pos); }
@@ -656,22 +690,22 @@ hr {
   background: transparent;
   white-space: nowrap;
 }
-.btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
-/* Keyboard-focus ring for everything that is NOT a .btn (links incl.
-   .sidebar-link/.tab/.chip/.pager, <summary> disclosures, editor je-btns).
-   :where() keeps specificity at zero so component styles win when they
-   define their own focus treatment. */
-:where(a, summary, [role="button"], .je-btn):focus-visible {
-  outline: 2px solid var(--accent);
+/* One keyboard-focus ring for links, buttons, <summary> disclosures and
+   anything that acts as a button. :where() keeps specificity at zero so a
+   component that defines its own focus treatment wins. */
+:where(a, button, summary, [role="button"], [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--accent-text);
   outline-offset: 2px;
 }
+/* A chip's radio or checkbox is hidden inside its label: ring the label. */
+.chip:focus-within:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
 
 .btn--primary {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-fg);
-  border-color: var(--accent);
+  border-color: var(--accent-fill);
 }
 .btn--primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-fg); }
 
@@ -689,16 +723,13 @@ hr {
 .btn--ghost:hover { background: var(--bg-hover); color: var(--fg); }
 
 .btn--danger {
-  background: var(--neg);
-  color: white;
-  border-color: var(--neg);
+  background: var(--neg-text);
+  color: var(--on-neg);
+  border-color: var(--neg-text);
 }
-.btn--danger:hover { background: var(--neg-strong); border-color: var(--neg-strong); color: white; }
+.btn--danger:hover { filter: brightness(0.92); color: var(--on-neg); }
 
 .btn--sm  { height: 28px; padding: 0 10px; font-size: var(--fs-12); }
-.btn--lg  { height: 38px; padding: 0 16px; font-size: var(--fs-14); }
-.btn--icon { width: 32px; padding: 0; }
-.btn--icon.btn--sm { width: 28px; }
 
 /* For raw <button> elements that haven't migrated yet — match default to secondary. */
 button:not(.btn):not([class*="btn"]) {
@@ -791,7 +822,6 @@ select:not(.no-style), .select {
 }
 
 /* Mono-style textareas for journal entries */
-.textarea-mono { font-family: var(--font-mono); font-size: var(--fs-13); line-height: 1.55; }
 
 /* ---- Pill / badge --------------------------------------------------------- */
 
@@ -815,10 +845,8 @@ select:not(.no-style), .select {
 .pill.accent  { background: var(--accent-soft); color: var(--accent-text); }
 
 /* GEX data-quality strip (engine update 009): pills per finding under the
-   page banners, the reconstructed note on its own line. Hidden attribute
-   wins over the flex display. */
+   page banners, the reconstructed note on its own line. */
 .gex-quality { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: var(--fs-12); }
-.gex-quality[hidden] { display: none; }
 .gex-quality .gex-q-item { display: inline-flex; align-items: center; gap: 4px; }
 .gex-quality .gex-q-note { flex-basis: 100%; }
 
@@ -842,15 +870,15 @@ select:not(.no-style), .select {
 }
 .flash.saved,
 .flash.created,
-.flash.moved   { background: var(--pos-soft); color: var(--pos); border-color: var(--pos-border); }
-.flash.error   { background: var(--neg-soft); color: var(--neg); border-color: var(--neg-border); }
+.flash.moved,
+.flash.gex-refreshed { background: var(--pos-soft); color: var(--pos-text); border-color: var(--pos-border); }
+.flash.error,
+.flash.gex-failed    { background: var(--neg-soft); color: var(--neg-text); border-color: var(--neg-border); }
 .flash.deleted,
-.flash.warn    { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+.flash.warn          { background: var(--warn-soft); color: var(--warn-text); border-color: var(--warn-border); }
 .flash.empty,
-.flash.info    { background: var(--info-soft); color: var(--info); border-color: transparent; }
-.flash.gex-refreshed { background: var(--pos-soft); color: var(--pos); border-color: var(--pos-border); }
-.flash.gex-unchanged { background: var(--info-soft); color: var(--info); border-color: transparent; }
-.flash.gex-failed    { background: var(--neg-soft); color: var(--neg); border-color: var(--neg-border); }
+.flash.info,
+.flash.gex-unchanged { background: var(--info-soft); color: var(--info-text); border-color: transparent; }
 
 /* ---- Table ---------------------------------------------------------------- */
 
@@ -1002,7 +1030,7 @@ tbody tr:hover { background: var(--bg-hover); }
 .icon-journal.icon-empty   { color: var(--fg-subtle); opacity: 0.55; }
 .icon-journal.icon-good    { color: var(--pos); }
 .icon-journal.icon-bad     { color: var(--neg); }
-.icon-journal.icon-neutral { color: var(--accent); }
+.icon-journal.icon-neutral { color: var(--accent-text); }
 .icon-journal { transition: transform 120ms ease-out; }
 a:hover > .icon-journal,
 .trade-row:hover .icon-journal { transform: rotate(-2deg) translateY(-0.5px); }
@@ -1096,7 +1124,7 @@ a:hover > .icon-journal,
   color: var(--fg);
 }
 .cmdk-item[aria-selected="true"],
-.cmdk-item:hover { background: var(--accent-soft); color: var(--accent); }
+.cmdk-item:hover { background: var(--accent-soft); color: var(--accent-text); }
 .cmdk-item .cmdk-kind { color: var(--fg-subtle); font-size: var(--fs-11); margin-left: auto; text-transform: uppercase; letter-spacing: 0.05em; }
 .cmdk-empty { padding: 20px; text-align: center; color: var(--fg-muted); font-size: var(--fs-13); }
 
@@ -1122,10 +1150,13 @@ a:hover > .icon-journal,
 .num--hero {
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
-  font-size: var(--font-display-size);
+  /* Shrinks with the page: at 36px a six-figure P&L ran out of its card on
+     a tablet and a phone. */
+  font-size: clamp(var(--fs-24), 4.2vw, var(--font-display-size));
   font-weight: var(--fw-semibold);
   letter-spacing: -0.02em;
   line-height: 1.05;
+  overflow-wrap: anywhere;
 }
 .num--lg {
   font-family: var(--font-sans);
@@ -1142,12 +1173,6 @@ a:hover > .icon-journal,
   font-weight: var(--fw-semibold);
   letter-spacing: -0.005em;
 }
-.num--sm {
-  font-family: var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--fs-13);
-  font-weight: var(--fw-medium);
-}
 
 /* ---- Card variants (v2) --------------------------------------------------- */
 
@@ -1158,8 +1183,6 @@ a:hover > .icon-journal,
   box-shadow: var(--shadow-2);
   border: 1px solid var(--border);
 }
-.card--sm { padding: 8px 12px; }
-.card--lg { padding: 20px; }
 
 /* Card title with trailing action slot (e.g. "All trades →").
    Use as: <div class="card-title-row"><span class="card-title">…</span><a class="card-title__action">…</a></div> */
@@ -1178,7 +1201,7 @@ a:hover > .icon-journal,
   font-weight: var(--fw-medium);
   transition: color var(--t-fast);
 }
-.card-title__action:hover { color: var(--accent); }
+.card-title__action:hover { color: var(--accent-text); }
 
 /* ---- Filled P&L chips ---------------------------------------------------- */
 
@@ -1197,13 +1220,9 @@ a:hover > .icon-journal,
 }
 .pnl-chip--pos { background: var(--pos-text); color: var(--on-pos); } /* white on --pos measured 2.3:1 */
 .pnl-chip--neg { background: var(--neg-text); color: var(--on-neg); }
-.pnl-chip--flat {
-  background: var(--bg-sunken);
-  color: var(--fg-muted);
-  border: 1px solid var(--border);
-}
+
 /* Hero-sized variant for dashboards */
-.pnl-chip--lg { padding: 8px 14px; font-size: var(--fs-28); letter-spacing: -0.015em; }
+
 .pnl-chip--hero { padding: 12px 18px; font-size: var(--font-display-size); letter-spacing: -0.02em; }
 
 /* Soft variants — same hue family, less aggressive. Use for table cells. */
@@ -1312,25 +1331,6 @@ a:hover > .icon-journal,
   to   { opacity: 0; transform: translateY(-6px); }
 }
 
-/* ---- Skeleton loaders ----------------------------------------------------- */
-
-.skeleton {
-  background: linear-gradient(90deg, var(--bg-sunken) 0%, var(--bg-hover) 50%, var(--bg-sunken) 100%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
-  border-radius: var(--r-md);
-  display: block;
-  min-height: 14px;
-}
-.skeleton--text  { height: 14px; border-radius: var(--r-sm); margin: 4px 0; }
-.skeleton--title { height: 22px; width: 60%; }
-.skeleton--row   { height: 32px; }
-.skeleton--chart { height: 240px; }
-@keyframes shimmer {
-  from { background-position: 200% 0; }
-  to   { background-position: -200% 0; }
-}
-
 /* ---- Sticky action bar (safe-area-aware) --------------------------------- */
 
 .sticky-action-bar {
@@ -1371,13 +1371,6 @@ a:hover > .icon-journal,
   .col-span-3, .col-span-4, .col-span-6, .col-span-8, .col-span-9 { grid-column: span 12; }
 }
 
-/* ---- Sentiment row-tint (table rows) ------------------------------------- */
-
-/* Subtle left-edge tint so the eye picks out winners/losers in long lists
-   without dyeing the whole row. Apply on <tr class="row-tint--pos"> etc. */
-tbody tr.row-tint--pos td:first-child { box-shadow: inset 3px 0 0 var(--pos); }
-tbody tr.row-tint--neg td:first-child { box-shadow: inset 3px 0 0 var(--neg); }
-
 /* ---- Reduced motion ------------------------------------------------------- */
 
 /* Respect user preference: collapse durations to 0 and disable the playful
@@ -1387,6 +1380,7 @@ tbody tr.row-tint--neg td:first-child { box-shadow: inset 3px 0 0 var(--neg); }
   :root {
     --t-fast: 0ms;
     --t-med:  0ms;
+    --t-hide: 0ms;
   }
   *, *::before, *::after {
     animation-duration: 0.001ms !important;
@@ -1396,7 +1390,7 @@ tbody tr.row-tint--neg td:first-child { box-shadow: inset 3px 0 0 var(--neg); }
   .icon-journal { transition: none; }
   a:hover > .icon-journal,
   .trade-row:hover .icon-journal { transform: none; }
-  .skeleton { animation: none; }
+
 }
 
 /* ---- Journal editor (v2) -------------------------------------------------- */
@@ -1451,7 +1445,6 @@ tbody tr.row-tint--neg td:first-child { box-shadow: inset 3px 0 0 var(--neg); }
   font-family: var(--font-sans);
 }
 .je-btn:hover { background: var(--bg-hover); color: var(--fg); }
-.je-btn.je-btn--active { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 
 .journal-editor__write,
 .journal-editor__preview {
@@ -1510,43 +1503,11 @@ tbody tr.row-tint--neg td:first-child { box-shadow: inset 3px 0 0 var(--neg); }
   align-items: center;
   justify-content: center;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-14);
   font-weight: var(--fw-semibold);
   pointer-events: none;
   z-index: 2;
-}
-
-/* Slash menu popup */
-.je-slash {
-  position: absolute;
-  z-index: 5;
-  min-width: 200px;
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-3);
-  padding: 4px;
-  font-size: var(--fs-13);
-}
-.je-slash-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
-  border-radius: var(--r-sm);
-  cursor: pointer;
-  color: var(--fg);
-  white-space: nowrap;
-}
-.je-slash-item[aria-selected="true"],
-.je-slash-item:hover { background: var(--accent-soft); color: var(--accent); }
-.je-slash-item .je-slash-kind {
-  font-size: var(--fs-11);
-  color: var(--fg-subtle);
-  margin-left: auto;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 /* Templates / Recall dropdown — shared styles. Portaled to <body> and
@@ -1605,7 +1566,7 @@ tbody tr.row-tint--neg td:first-child { box-shadow: inset 3px 0 0 var(--neg); }
 .je-recall-item + .je-recall-item:last-child { border-radius: 0 0 var(--r-sm) var(--r-sm); }
 
 .je-templates-item:hover,
-.je-recall-item:hover { background: var(--accent-soft); color: var(--accent); }
+.je-recall-item:hover { background: var(--accent-soft); color: var(--accent-text); }
 
 .je-recall-item .je-recall-date {
   font-weight: var(--fw-semibold);
@@ -1629,7 +1590,7 @@ tbody tr.row-tint--neg td:first-child { box-shadow: inset 3px 0 0 var(--neg); }
   text-overflow: ellipsis;
   word-break: break-word;
 }
-.je-recall-item:hover .je-recall-snippet { color: var(--accent); }
+.je-recall-item:hover .je-recall-snippet { color: var(--accent-text); }
 .je-recall-empty {
   padding: 12px 14px;
   color: var(--fg-muted);
@@ -1869,11 +1830,10 @@ tbody tr.row-tint--neg td:first-child { box-shadow: inset 3px 0 0 var(--neg); }
 .journal-view__bar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 /* No note yet: one quiet line with the Add button where the preview would be. */
 .journal-view--empty { display: flex; align-items: center; gap: 12px; font-size: var(--fs-13); padding: 6px 0 10px; }
-.journal-view--empty[hidden] { display: none; } /* display:flex would beat the hidden attribute */
 .journal-view--empty .btn { margin-left: auto; }
 /* The row's journal icon is a button: no chrome, the icon is the control. */
 .j-open { background: none; border: 0; padding: 0; margin: 0; cursor: pointer; color: inherit; font: inherit; line-height: 0; border-radius: var(--r-sm, 4px); }
-.j-open:hover .icon-journal { color: var(--accent); opacity: 1; }
+.j-open:hover .icon-journal { color: var(--accent-text); opacity: 1; }
 .j-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .journal-view__bar .journal-view__edit { margin-left: auto; }
 .journal-view__tag { text-transform: capitalize; }
@@ -1915,8 +1875,7 @@ body[data-ai="off"] .ai-action { display: none !important; }
 .ai-analyze { display: inline-flex; align-items: center; gap: 6px; }
 .journal-title-row .ai-analyze { margin-left: auto; }
 .journal-title-row .id-ref + .ai-analyze { margin-left: 0; }
-.set-note { max-height: 420px; overflow-y: auto; margin-bottom: 12px; padding: 10px 12px;
-  border: 1px solid var(--border); border-radius: 8px; }
+
 .ai-analyze--pending { font-size: var(--fs-12); color: var(--fg-muted); }
 .ai-lock-note { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; font-size: var(--fs-13); color: var(--fg-muted); }
 /* A note under AI review: no editing until the review lands (the server
@@ -1997,7 +1956,7 @@ body[data-ai="off"] .ai-action { display: none !important; }
 
 /* Sidebar open-position badge: a small count pill on the Reconcile link, always visible. */
 .nav-badge { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
-             background: var(--neg); color: #fff; font-size: var(--fs-11); font-weight: var(--fw-bold); line-height: 18px;
+             background: var(--neg-text); color: var(--on-neg); font-size: var(--fs-11); font-weight: var(--fw-bold); line-height: 18px;
              text-align: center; display: inline-block; }
 
 /* Open-positions panel (dashboard + reconcile header) + shared list rows. */
@@ -2120,11 +2079,10 @@ tr.trade-row.htmx-request { opacity: 0.55; cursor: progress; }
 .mt-12  { margin-top: 12px; }
 .mt-16  { margin-top: 16px; }
 .mb-8   { margin-bottom: 8px; }
-.mb-12  { margin-bottom: 12px; }
+
 .mb-16  { margin-bottom: 16px; }
 .ml-auto { margin-left: auto; }
 .tar    { text-align: right; }
-.tac    { text-align: center; }
 
 /* Per-type account equity summary (dashboard hero + analytics). */
 table.equity-breakdown { width: 100%; max-width: 560px; border-collapse: collapse; margin-top: 4px; }
@@ -2176,7 +2134,7 @@ details.disclose > summary::-webkit-details-marker { display: none; }
    which is page-local) and the per-trade fills sub-table. */
 .recon-seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
 .recon-seg a { padding: 5px 14px; font-size: var(--fs-13); text-decoration: none; color: var(--fg-muted); }
-.recon-seg a.active { background: var(--accent-soft); color: var(--accent); font-weight: var(--fw-semibold); }
+.recon-seg a.active { background: var(--accent-soft); color: var(--accent-text); font-weight: var(--fw-semibold); }
 /* Fills of a trade expand into their own full-width row under the trade (a nested
    table inside the narrow Fills cell squeezed into a sliver and wrapped every cell). */
 .recon-fills-toggle { white-space: nowrap; }
@@ -2222,7 +2180,6 @@ tfoot td {
    shows a pill with the score and the missed rules. */
 .checklist-picker { flex-basis: 100%; }
 .checklist-block { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
-.checklist-block[hidden] { display: none; } /* display:flex would beat the hidden attribute */
 .checklist-items { display: flex; flex-direction: column; gap: 4px; }
 .checklist-item { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-13); cursor: pointer; }
 .checklist-item input { margin: 0; accent-color: var(--accent); }
@@ -2402,7 +2359,7 @@ tr.trade-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -
     grid-template-areas:
       "sel time net"
       "sel acct net"
-      "sel sym  dir";
+      "j   sym  dir";
     gap: 2px 10px;
     align-items: center;
     padding: 10px 12px;
@@ -2410,13 +2367,37 @@ tr.trade-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -
   }
   .trades-table td { display: block; border: 0; padding: 0; }
   .trades-table td.c-sel { grid-area: sel; }
+  .trades-table td.c-j { grid-area: j; justify-self: center; }
   .trades-table td.c-time { grid-area: time; }
   .trades-table td.c-acct { grid-area: acct; max-width: none; }
   .trades-table td.c-sym { grid-area: sym; }
   .trades-table td.c-dir { grid-area: dir; justify-self: end; }
   .trades-table td.c-net { grid-area: net; text-align: right; }
-  .trades-table td.c-j, .trades-table td.c-hz, .trades-table td.c-qty, .trades-table td.c-entry,
+  .trades-table td.c-hz, .trades-table td.c-qty, .trades-table td.c-entry,
   .trades-table td.c-exit, .trades-table td.c-gross, .trades-table td.c-comm, .trades-table td.c-bal, .trades-table td.c-r { display: none; }
+  /* The open strip has its own card: who and what on top, the P&L so far
+     beside it, and the plan as four labelled figures below. */
+  .trades-table.open-strip__table tbody tr {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "time  time time   net"
+      "acct  acct acct   net"
+      "sym   sym  dir    dir"
+      "entry stop target risk";
+    gap: 4px 10px;
+  }
+  .open-strip__table td.c-qty, .open-strip__table td.c-last, .open-strip__table td.c-tostop { display: none; }
+  .trades-table.open-strip__table td.c-entry { display: block; grid-area: entry; }
+  .open-strip__table td.c-stop { grid-area: stop; }
+  .open-strip__table td.c-target { grid-area: target; }
+  .open-strip__table td.c-risk { grid-area: risk; }
+  .open-strip__table td.c-plan { grid-column: 2 / -1; grid-row: 4; align-self: end; }
+  .open-strip__table td:is(.c-entry, .c-stop, .c-target, .c-risk, .c-net) { text-align: left; font-size: var(--fs-12); }
+  .open-strip__table td.c-net { text-align: right; font-size: var(--fs-13); }
+  .open-strip__table td:is(.c-entry, .c-stop, .c-target, .c-risk, .c-net)::before {
+    content: attr(data-label); display: block;
+    font-family: var(--font-sans); font-size: var(--fs-11); color: var(--fg-muted); letter-spacing: 0;
+  }
   .trades-table tfoot tr { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; }
   .trades-table tfoot td { background: transparent; border: 0; padding: 0; }
   .trades-table tfoot td:empty, .trades-table tfoot td.c-gross, .trades-table tfoot td.c-comm { display: none; }
@@ -2431,7 +2412,6 @@ tr.trade-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -
    field (and the page) to its longest option. */
 .txn-filter .field { min-width: 0; max-width: 100%; }
 .txn-filter select, .txn-filter input { max-width: 100%; }
-
 
 /* ---- Review pass (2026-10) ------------------------------------------------ */
 
@@ -2502,28 +2482,28 @@ tr.fanout-member td:first-child { padding-left: 28px; }
   transition: transform var(--t-fast), opacity var(--t-fast), background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
 }
 .tag-picker .chip:hover { opacity: 0.85; }
-.tag-picker .chip input[type=radio] { display: none; }
+.tag-picker .chip input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .tag-picker .chip .icon { width: 14px; height: 14px; }
-/* Selected: full-colour fill, white text, a leading checkmark and a slight
+/* Selected: full-colour fill, the text colour made for it, a leading checkmark and a slight
    lift. tag_picker.js toggles .chip-on on change; the server renders it for
    the initial paint, so the state never depends on :has(). */
-.tag-picker .chip.chip-on { color: #ffffff !important; font-weight: var(--fw-bold); opacity: 1; transform: translateY(-1px); }
+.tag-picker .chip.chip-on { font-weight: var(--fw-bold); opacity: 1; transform: translateY(-1px); }
 .tag-picker .chip.chip-on::before { content: "\2713  "; font-weight: 800; }
-.tag-picker .chip.chip-on.tag-good    { background: var(--pos);       border-color: var(--pos); }
-.tag-picker .chip.chip-on.tag-bad     { background: var(--neg);       border-color: var(--neg); }
-.tag-picker .chip.chip-on.tag-neutral { background: var(--fg-muted);  border-color: var(--fg-muted); }
-.tag-picker .chip.chip-on.tag-none    { background: var(--fg-subtle); border-color: var(--fg-subtle); }
+.tag-picker .chip.chip-on.tag-good    { background: var(--pos-text);  border-color: var(--pos-text);  color: var(--on-pos) !important; }
+.tag-picker .chip.chip-on.tag-bad     { background: var(--neg-text);  border-color: var(--neg-text);  color: var(--on-neg) !important; }
+.tag-picker .chip.chip-on.tag-neutral { background: var(--fg-muted);  border-color: var(--fg-muted);  color: var(--bg-elev) !important; }
+.tag-picker .chip.chip-on.tag-none    { background: var(--fg-subtle); border-color: var(--fg-subtle); color: var(--bg-elev) !important; }
 
 /* Review labels (mistakes / emotions): multi-select chips in the journal
    editors and matching pills in the read view. Selection is pure CSS via
    :has(:checked) so the picker works inside HTMX-swapped forms without a
    script; the hidden checkbox still submits as a repeated form field. */
 .label-picker { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
-.label-picker .chip input[type=checkbox] { display: none; }
-.label-chip:has(:checked) { color: #ffffff; font-weight: var(--fw-semibold); }
+.label-picker .chip input[type=checkbox] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.label-chip:has(:checked) { font-weight: var(--fw-semibold); }
 .label-chip:has(:checked)::before { content: "\2713 "; font-weight: 800; }
-.label-chip--mistake:has(:checked) { background: var(--warn); border-color: var(--warn); }
-.label-chip--emotion:has(:checked) { background: var(--info); border-color: var(--info); }
+.label-chip--mistake:has(:checked) { background: var(--warn-text); border-color: var(--warn-text); color: var(--on-warn); }
+.label-chip--emotion:has(:checked) { background: var(--info-text); border-color: var(--info-text); color: var(--on-info); }
 /* An AI review's open suggestion in a picker (see .ai-suggest-hint). */
 .chip.chip--suggested:not(:has(:checked)) { border-style: dashed; border-color: var(--accent); color: var(--accent-text); opacity: 1; }
 .chip.chip--suggested:not(:has(:checked))::after { content: "\2728"; font-size: 0.9em; }
@@ -2561,3 +2541,10 @@ button.gxe-chip--live.on b { color: var(--accent-text); }
 .gxe-chip--locked { border: 0; border-left: 1px solid var(--border); border-radius: 0; opacity: 0.65; }
 .gxe-chip--locked b { color: var(--fg-muted); font-weight: var(--fw-medium); }
 button.gxe-chip--ghost { border-style: dashed; opacity: 0.75; }
+
+.trade-sheet__title { margin: 0; font-size: var(--fs-14); font-weight: var(--fw-semibold); line-height: 1.55; }
+/* Key hints are for a keyboard: not on a phone or a touch screen. */
+@media (max-width: 700px), (hover: none) { .trade-sheet__keyhint { display: none; } }
+
+/* A closed trade whose firm and contract size have no commission rate. */
+.no-rate { color: var(--warn-text, var(--warn)); font-family: var(--font-sans); font-size: var(--fs-11); white-space: nowrap; cursor: help; }

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -21,7 +22,7 @@ import (
 // ImportPage renders the /import page: an upload form and the recent-imports
 // list pulled from sync_log.
 func (h *Handlers) ImportPage(w http.ResponseWriter, r *http.Request) {
-	recent, err := h.Queries.ListSyncLogRecent(r.Context(), models.ListSyncLogRecentParams{UserID: userIDPtr(r.Context()), Limit: 20})
+	recent, err := h.rq().ListSyncLogRecent(r.Context(), models.ListSyncLogRecentParams{UserID: userIDPtr(r.Context()), Limit: 20})
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list sync_log: %w", err))
 		return
@@ -64,9 +65,9 @@ type uploadResult struct {
 func (h *Handlers) ImportUpload(w http.ResponseWriter, r *http.Request) {
 	// Cap the request body. CSVs are text; even a year of fills per file
 	// sits well under this. Bumped for the multi-file case.
-	const maxImportBytes = 256 * 1024 * 1024
+	const maxImportBytes = 64 << 20
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportBytes)
-	if err := r.ParseMultipartForm(64 << 20); err != nil {
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
 		http.Error(w, "bad multipart form: "+err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -167,6 +168,10 @@ func (h *Handlers) ImportAssign(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid staged_path", http.StatusBadRequest)
 		return
 	}
+	if _, err := os.Stat(staged); errors.Is(err, os.ErrNotExist) {
+		http.Error(w, "this file was imported already; see Recent imports below", http.StatusConflict)
+		return
+	}
 
 	var accountID int64
 	if v := strings.TrimSpace(r.FormValue("account_id")); v != "" {
@@ -230,7 +235,7 @@ func (h *Handlers) detectNeedsAccountPicker(ctx context.Context, stagedPath stri
 		return false, nil, nil
 	}
 
-	all, err := h.Queries.ListAccounts(ctx, auth.MustUser(ctx).ID)
+	all, err := h.rq().ListAccounts(ctx, auth.MustUser(ctx).ID)
 	if err != nil {
 		return false, nil, err
 	}

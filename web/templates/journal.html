@@ -42,6 +42,9 @@
 <section class="journal-entry{{if .AIPending}} journal-entry--locked{{end}}" id="journal-entry" data-journal-entry>
   {{if .AIPending}}{{template "ai_review_lock"}}{{end}}
   {{if .Entry.Body}}{{if .JournalOpen}}<div hidden data-journal-view>{{end}}{{template "journal_view" (dict "Body" .Entry.Body "Tag" $.Tag "ID" .Entry.ID "Mistakes" $.Mistakes "Emotions" $.Emotions "Suggestions" $.Suggestions "LabelSrc" $.LabelSrc "TagSrc" $.TagSrc)}}{{if .JournalOpen}}</div>{{end}}{{end}}
+  {{if .IsFuture}}
+  <p class="muted">This day has not started: its note opens on the day itself. The plan below can be written now.</p>
+  {{else}}
   <form method="post" action="/journal/{{.Date}}" class="journal-form"{{if and .Entry.Body (not .JournalOpen)}} hidden{{end}}>
     {{if .BackHref}}<input type="hidden" name="back" value="{{.BackHref}}">{{end}}
     <div class="row-sm" style="margin-bottom: 12px; gap: 24px; align-items: flex-start; flex-wrap: wrap;">
@@ -82,6 +85,7 @@
       {{end}}
     </div>
   </form>
+  {{end}}
 </section>
 
 {{template "journal_live" .}}
@@ -167,7 +171,7 @@
       <span class="coach-dot" title="{{if eq .Severity "warn"}}Reads as a mistake{{else}}Worth a look{{end}}"></span>
       <div class="coach-body">
         <div class="coach-title">{{.Title}}
-          {{if .TradeIDs}}<a class="coach-trades" href="/trades?sheet={{index .TradeIDs 0}}&back=%2Fjournal%2F{{$.Date}}" title="Open the first of these trades">{{len .TradeIDs}} trade{{if ne (len .TradeIDs) 1}}s{{end}}</a>{{end}}
+          {{if .TradeIDs}}<a class="coach-trades" href="/trades?sheet={{index .TradeIDs 0}}&back={{$.PageURL}}" title="Open the first of these trades">{{len .TradeIDs}} trade{{if ne (len .TradeIDs) 1}}s{{end}}</a>{{end}}
         </div>
         <div class="coach-detail">{{.Detail}}</div>
       </div>
@@ -222,7 +226,7 @@
     <ul class="lesson-list lesson-list--compact">
       {{range .PlanLessons}}<li class="lesson-item">{{if .Name}}<span class="lesson-key">{{.Name}}{{if gt .Count 1}} <span class="num">×{{.Count}}</span>{{end}}</span>{{end}}<span class="lesson-text">{{.Text}}</span></li>{{end}}
     </ul>
-    <a class="lessons-link" href="/journal/lessons?back=/journal/{{.Date}}">All lessons →</a>
+    <a class="lessons-link" href="/journal/lessons?back={{.PageURL}}">All lessons →</a>
   </div>
   {{end}}
   {{if and .PlanAhead aiEnabled}}

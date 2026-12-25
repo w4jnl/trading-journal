@@ -139,21 +139,19 @@
   </script>
 </head>
 <body{{if .AIOff}} data-ai="off"{{end}}>
-  <div class="app-shell">
-    {{/* CSS-only mobile drawer: the hidden checkbox must live INSIDE .app-shell
-         so the `:checked ~ .sidebar` / `:checked ~ .nav-backdrop` selectors
-         match — both rely on the shared .app-shell parent. */}}
-    <input type="checkbox" id="nav-open" class="nav-toggle-input" aria-hidden="true">
-    <label for="nav-open" class="nav-toggle" aria-label="Toggle navigation">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="app-shell{{if .Bare}} app-shell--bare{{end}}" id="app-shell">
+    {{if not .Bare}}
+    <button type="button" class="btn nav-toggle" id="nav-toggle" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <line x1="3" y1="6"  x2="21" y2="6"/>
         <line x1="3" y1="12" x2="21" y2="12"/>
         <line x1="3" y1="18" x2="21" y2="18"/>
       </svg>
-    </label>
-    <label for="nav-open" class="nav-backdrop" aria-hidden="true"></label>
+    </button>
+    <div class="nav-backdrop" id="nav-backdrop"></div>
 
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar">
       <a href="/" class="sidebar-brand">
         {{/* Four-square W4J mark - geometry from
              exportData/design_handoff_w4j_trading_journal/assets/logo-mark.svg.
@@ -167,86 +165,89 @@
         <span>Trading Journal</span>
       </a>
 
-      <a href="/dashboard" class="sidebar-link {{if eq .NavActive "dashboard"}}active{{end}}">
+      <nav class="sidebar-nav" aria-label="Main">
+      <a href="/dashboard" class="sidebar-link{{if eq .NavActive "dashboard"}} active{{end}}"{{if eq .NavActive "dashboard"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.2"/><rect x="14" y="3" width="7" height="5" rx="1.2"/><rect x="14" y="12" width="7" height="9" rx="1.2"/><rect x="3" y="16" width="7" height="5" rx="1.2"/></svg>
         Dashboard
       </a>
-      <a href="/trades" class="sidebar-link {{if eq .NavActive "trades"}}active{{end}}">
+      <a href="/trades" class="sidebar-link{{if eq .NavActive "trades"}} active{{end}}"{{if eq .NavActive "trades"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 L9 11 L13 14 L21 6"/><polyline points="15 6 21 6 21 12"/></svg>
         Trades
       </a>
-      <a href="/calendar" class="sidebar-link {{if eq .NavActive "calendar"}}active{{end}}">
+      <a href="/calendar" class="sidebar-link{{if eq .NavActive "calendar"}} active{{end}}"{{if eq .NavActive "calendar"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="1.5"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg>
         Calendar
       </a>
-      <a href="/journal" class="sidebar-link {{if eq .NavActive "journal"}}active{{end}}">
+      <a href="/journal" class="sidebar-link{{if eq .NavActive "journal"}} active{{end}}"{{if eq .NavActive "journal"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 L18 3 L18 21 L6 21 Z"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="12" y1="8" x2="16" y2="8"/><line x1="12" y1="12" x2="16" y2="12"/></svg>
         Journal
       </a>
-      <a href="/library" class="sidebar-link {{if eq .NavActive "library"}}active{{end}}">
+      <a href="/library" class="sidebar-link{{if eq .NavActive "library"}} active{{end}}"{{if eq .NavActive "library"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5 C 4 4 5 3.5 6 3.5 L10 3.5 C 11 3.5 12 4 12 5 L12 20 C 12 19 11 18.5 10 18.5 L6 18.5 C 5 18.5 4 19 4 20 Z"/><path d="M12 5 C 12 4 13 3.5 14 3.5 L18 3.5 C 19 3.5 20 4 20 5 L20 20 C 20 19 19 18.5 18 18.5 L14 18.5 C 13 18.5 12 19 12 20 Z"/></svg>
         Library
       </a>
-      <a href="/analytics" class="sidebar-link {{if eq .NavActive "analytics"}}active{{end}}">
+      <a href="/analytics" class="sidebar-link{{if eq .NavActive "analytics"}} active{{end}}"{{if eq .NavActive "analytics"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="20" x2="20" y2="20"/><rect x="6" y="12" width="3" height="8"/><rect x="11" y="7" width="3" height="13"/><rect x="16" y="14" width="3" height="6"/></svg>
         Analytics
       </a>
-      <a href="/digest" class="sidebar-link {{if eq .NavActive "digest"}}active{{end}}">
+      <a href="/digest" class="sidebar-link{{if eq .NavActive "digest"}} active{{end}}"{{if eq .NavActive "digest"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg>
         Digest
       </a>
 
       <div class="sidebar-section">Market</div>
-      <a href="/levels" class="sidebar-link {{if eq .NavActive "levels"}}active{{end}}">
+      <a href="/levels" class="sidebar-link{{if eq .NavActive "levels"}} active{{end}}"{{if eq .NavActive "levels"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="16" y2="17"/><circle cx="12" cy="12" r="1.6"/></svg>
         Levels
       </a>
-      <a href="/oi" class="sidebar-link {{if eq .NavActive "oi"}}active{{end}}">
+      <a href="/oi" class="sidebar-link{{if eq .NavActive "oi"}} active{{end}}"{{if eq .NavActive "oi"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19 L9 12 L13 16 L20 7"/><circle cx="9" cy="12" r="1.5"/><circle cx="13" cy="16" r="1.5"/><circle cx="20" cy="7" r="1.5"/></svg>
         OI Dashboard
       </a>
       {{if gexEnabled}}
-      <a href="/gex" class="sidebar-link {{if eq .NavActive "gex"}}active{{end}}">
+      <a href="/gex" class="sidebar-link{{if eq .NavActive "gex"}} active{{end}}"{{if eq .NavActive "gex"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12 h18"/><path d="M6 12 V7"/><path d="M9 12 V4"/><path d="M12 12 V9"/><path d="M15 12 v6"/><path d="M18 12 v4"/></svg>
         Gamma (GEX)
       </a>
       {{end}}
 
       <div class="sidebar-section">Data</div>
-      <a href="/import" class="sidebar-link {{if eq .NavActive "import"}}active{{end}}">
+      <a href="/import" class="sidebar-link{{if eq .NavActive "import"}} active{{end}}"{{if eq .NavActive "import"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 L12 16"/><polyline points="7 11 12 16 17 11"/><line x1="4" y1="20" x2="20" y2="20"/></svg>
         Import
       </a>
-      <a href="/accounts" class="sidebar-link {{if eq .NavActive "accounts"}}active{{end}}">
+      <a href="/accounts" class="sidebar-link{{if eq .NavActive "accounts"}} active{{end}}"{{if eq .NavActive "accounts"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20 C 3 16 6 14 9 14 C 12 14 15 16 15 20"/><path d="M16 5 L19 5 L19 21 L21 21"/></svg>
         Accounts
       </a>
-      <a href="/commissions" class="sidebar-link {{if eq .NavActive "commissions"}}active{{end}}">
+      <a href="/commissions" class="sidebar-link{{if eq .NavActive "commissions"}} active{{end}}"{{if eq .NavActive "commissions"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9 C 14 7.5 12.5 7 11 7 C 9 7 8 8 8 9.5 C 8 11 9.5 11.5 11 12 C 12.5 12.5 14.5 13 14.5 14.5 C 14.5 16 13.5 17 11.5 17 C 10 17 8.5 16.5 8 15"/><line x1="12" y1="5" x2="12" y2="7"/><line x1="12" y1="17" x2="12" y2="19"/></svg>
         Commissions
       </a>
-      <a href="/settings" class="sidebar-link {{if eq .NavActive "settings"}}active{{end}}">
+      <a href="/settings" class="sidebar-link{{if eq .NavActive "settings"}} active{{end}}"{{if eq .NavActive "settings"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2 L12 5 M12 19 L12 22 M2 12 L5 12 M19 12 L22 12 M4.9 4.9 L7 7 M17 17 L19.1 19.1 M19.1 4.9 L17 7 M7 17 L4.9 19.1"/></svg>
         Settings
       </a>
 
       {{if and .CurrentUser .CurrentUser.IsAdmin}}
       <div class="sidebar-section">Admin</div>
-      <a href="/admin/transactions" class="sidebar-link {{if eq .NavActive "admin_transactions"}}active{{end}}"
+      <a href="/admin/transactions" class="sidebar-link{{if eq .NavActive "admin_transactions"}} active{{end}}"{{if eq .NavActive "admin_transactions"}} aria-current="page"{{end}}
          title="{{if .OpenPositionCount}}{{.OpenPositionCount}} open position(s){{else}}Flat - reconcile executions{{end}}">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/><circle cx="18.5" cy="17.5" r="3"/></svg>
         Reconcile
         {{template "nav_open_badge" .}}
       </a>
-      <a href="/admin/users" class="sidebar-link {{if eq .NavActive "admin_users"}}active{{end}}">
+      <a href="/admin/users" class="sidebar-link{{if eq .NavActive "admin_users"}} active{{end}}"{{if eq .NavActive "admin_users"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 21 C 2 16 5 14 9 14 C 13 14 16 16 16 21"/><circle cx="17" cy="10" r="2.5"/><path d="M14 21 C 14 17.5 16 16 18 16 C 20 16 22 17.5 22 21"/></svg>
         Users
       </a>
-      <a href="/admin/market-data" class="sidebar-link {{if eq .NavActive "admin_market_data"}}active{{end}}">
+      <a href="/admin/market-data" class="sidebar-link{{if eq .NavActive "admin_market_data"}} active{{end}}"{{if eq .NavActive "admin_market_data"}} aria-current="page"{{end}}>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="20" x2="20" y2="20"/><rect x="6" y="11" width="3" height="6"/><rect x="11" y="6" width="3" height="11"/><rect x="16" y="13" width="3" height="4"/></svg>
         Market data
       </a>
       {{end}}
+
+      </nav>
 
       <div class="sidebar-footer">
         {{if .CurrentUser}}
@@ -266,12 +267,12 @@
           </form>
         </div>
         {{end}}
-        <button type="button" id="cmdk-open" class="sidebar-link" style="background:transparent;border:0;width:100%;text-align:left;cursor:pointer;font:inherit;">
+        <button type="button" id="cmdk-open" class="sidebar-link" aria-haspopup="dialog">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><line x1="15.5" y1="15.5" x2="20" y2="20"/></svg>
           Search
-          <kbd>⌘K</kbd>
+          <kbd data-mod-key="K">⌘K</kbd>
         </button>
-        <button type="button" id="theme-toggle" class="sidebar-link" aria-label="Toggle theme" style="background:transparent;border:0;width:100%;text-align:left;cursor:pointer;font:inherit;">
+        <button type="button" id="theme-toggle" class="sidebar-link" aria-label="Toggle theme">
           <svg class="nav-icon theme-icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"/><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"/><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"/></svg>
           <svg class="nav-icon theme-icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13 A 9 9 0 0 1 11 3 A 7 7 0 1 0 21 13 Z"/></svg>
           <span class="theme-label">Theme</span>
@@ -279,8 +280,9 @@
         <div class="sidebar-version" title="App build version">{{appVersion}}</div>
       </div>
     </aside>
+    {{end}}
 
-    <main class="app-main">
+    <main class="app-main" id="main" tabindex="-1">
       {{if .OriginalUser}}
       <div class="actas-banner" role="status">
         <span class="actas-banner-text">
@@ -300,11 +302,12 @@
     </main>
   </div>
 
-  {{template "command_palette" .}}
+  {{if not .Bare}}{{template "command_palette" .}}{{end}}
 
   {{/* Toast notification stack. JS appends .toast elements here; CSS handles
-       animation and dismissal. Pre-rendered so toast.js can fire on any page. */}}
-  <div id="toast-stack" aria-live="polite" aria-atomic="false"></div>
+       animation and dismissal. Pre-rendered so toast.js can fire on any page. Each
+       toast carries its own role (status or alert), so the stack is no live region. */}}
+  <div id="toast-stack"></div>
 
   <style>
     /* Show only the icon that matches the active theme. */
@@ -328,18 +331,36 @@
       });
     })();
 
-    /* Mobile drawer: close on link tap (sidebar stays open without this) and
-       on Esc. Tap-outside is already handled by the .nav-backdrop label. */
+    /* Mobile drawer: the button opens it and moves focus in; Esc, a tap
+       outside and following a link close it, and focus returns to the button. */
     (function () {
-      var input = document.getElementById('nav-open');
-      if (!input) return;
-      document.querySelectorAll('.sidebar a').forEach(function (a) {
-        a.addEventListener('click', function () { input.checked = false; });
-      });
+      var shell = document.getElementById('app-shell'), btn = document.getElementById('nav-toggle');
+      var sidebar = document.getElementById('sidebar'), dim = document.getElementById('nav-backdrop');
+      if (!btn || !sidebar) return;
+      function isOpen() { return shell.dataset.nav === 'open'; }
+      function set(open, refocus) {
+        if (open) shell.dataset.nav = 'open'; else delete shell.dataset.nav;
+        btn.setAttribute('aria-expanded', String(open));
+        btn.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+        if (open) { var first = sidebar.querySelector('nav a[aria-current]') || sidebar.querySelector('nav a'); if (first) first.focus(); }
+        else if (refocus) btn.focus();
+      }
+      btn.addEventListener('click', function () { set(!isOpen(), true); });
+      dim.addEventListener('click', function () { set(false, true); });
+      sidebar.addEventListener('click', function (e) { if (e.target.closest('a, #cmdk-open')) set(false, false); });
       document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && input.checked) { input.checked = false; }
+        if (e.key === 'Escape' && isOpen()) set(false, true);
+      });
+      /* Tabbing past the last link must not land under the backdrop. */
+      sidebar.addEventListener('focusout', function (e) {
+        if (isOpen() && e.relatedTarget && !sidebar.contains(e.relatedTarget) && e.relatedTarget !== btn) set(false, false);
       });
     })();
+
+    /* The shortcut as this keyboard has it. */
+    if (!/Mac|iPhone|iPad/.test(navigator.platform)) {
+      document.querySelectorAll('[data-mod-key]').forEach(function (k) { k.textContent = 'Ctrl ' + k.dataset.modKey; });
+    }
   </script>
   <script src="/static/js/inline_handlers.js{{assetVer}}" defer></script>
   <script src="/static/js/keep_scroll.js{{assetVer}}" defer></script>

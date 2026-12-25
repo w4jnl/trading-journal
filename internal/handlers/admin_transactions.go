@@ -1,7 +1,7 @@
 // admin_transactions.go — /admin/transactions: the reconcile editor. Filter, create,
 // edit, and (soft-)delete raw executions for the acting user's accounts, then re-derive
 // trades via the FIFO builder. Executions are the system of record; trades are rebuilt.
-// All routes are mounted behind auth.RequireAdmin in main.go.
+// All routes are mounted behind auth.RequireAdmin in cmd/server.
 package handlers
 
 import (
@@ -85,12 +85,12 @@ func (h *Handlers) AdminTransactionsPage(w http.ResponseWriter, r *http.Request)
 	uid := userID(ctx)
 	tz := h.localTZ()
 
-	accounts, err := h.Queries.ListAccounts(ctx, uid)
+	accounts, err := h.rq().ListAccounts(ctx, uid)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list accounts: %w", err))
 		return
 	}
-	openPositions, err := h.Queries.ListOpenPositions(ctx, uid)
+	openPositions, err := h.rq().ListOpenPositions(ctx, uid)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list open positions: %w", err))
 		return
@@ -223,7 +223,7 @@ func (h *Handlers) listExecutionsFiltered(ctx context.Context, uid int64, f txnF
 	b.WriteString(w.sql())
 	b.WriteString(" ORDER BY e.exec_time DESC, e.id DESC LIMIT 1000")
 
-	rows, err := h.DB.QueryContext(ctx, b.String(), w.args...)
+	rows, err := h.rdb().QueryContext(ctx, b.String(), w.args...)
 	if err != nil {
 		return nil, err
 	}
@@ -264,7 +264,7 @@ func (h *Handlers) AdminTransactionCreate(w http.ResponseWriter, r *http.Request
 		h.redirectTransactions(w, r, "", msg)
 		return
 	}
-	acct, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: in.accountID, UserID: uid})
+	acct, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: in.accountID, UserID: uid})
 	if err != nil {
 		h.redirectTransactions(w, r, "", "account not found")
 		return
@@ -279,7 +279,7 @@ func (h *Handlers) AdminTransactionCreate(w http.ResponseWriter, r *http.Request
 	brokerID := strings.TrimSpace(r.PostFormValue("broker_exec_id"))
 	if brokerID == "" {
 		brokerID = manualBrokerExecID()
-	} else if _, err := h.Queries.GetExecutionByBrokerID(ctx, models.GetExecutionByBrokerIDParams{AccountID: in.accountID, BrokerExecID: brokerID}); err == nil {
+	} else if _, err := h.rq().GetExecutionByBrokerID(ctx, models.GetExecutionByBrokerIDParams{AccountID: in.accountID, BrokerExecID: brokerID}); err == nil {
 		h.redirectTransactions(w, r, "", "broker id "+brokerID+" already exists on this account")
 		return
 	}
@@ -384,7 +384,7 @@ func (h *Handlers) AdminTransactionsBulkSave(w http.ResponseWriter, r *http.Requ
 		}
 	}
 	for id, ri := range byID {
-		cur, err := h.Queries.GetExecutionForUser(ctx, models.GetExecutionForUserParams{ID: id, UserID: uid})
+		cur, err := h.rq().GetExecutionForUser(ctx, models.GetExecutionForUserParams{ID: id, UserID: uid})
 		if err != nil || cur.CommissionSource == "inline" {
 			continue // unknown / foreign / inline account - skip
 		}
@@ -472,7 +472,7 @@ func (h *Handlers) rebuildAndRedirect(w http.ResponseWriter, r *http.Request, ui
 // netPosition is the signed open quantity for (account, symbol), excluding tombstones.
 func (h *Handlers) netPosition(ctx context.Context, accountID int64, symbol string) float64 {
 	var net *float64
-	_ = h.DB.QueryRowContext(ctx,
+	_ = h.rdb().QueryRowContext(ctx,
 		`SELECT SUM(CASE WHEN side='buy' THEN qty ELSE -qty END) FROM executions
 		 WHERE account_id=? AND symbol=? AND deleted_at IS NULL`, accountID, symbol).Scan(&net)
 	if net == nil {

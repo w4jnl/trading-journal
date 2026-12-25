@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -19,7 +20,7 @@ import (
 // apiLoadEntry fetches an owned journal entry by id, writing the right JSON
 // error (404 vs 500) and returning ok=false on failure.
 func (h *Handlers) apiLoadEntry(w http.ResponseWriter, r *http.Request, id int64) (models.JournalEntry, bool) {
-	e, err := h.Queries.GetJournalEntryByID(r.Context(), models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(r.Context())})
+	e, err := h.rq().GetJournalEntryByID(r.Context(), models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(r.Context())})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeJSONError(w, http.StatusNotFound, "entry not found")
@@ -40,6 +41,10 @@ func (h *Handlers) apiTradesForEntry(ctx context.Context, e models.JournalEntry,
 // APIJournalList: GET /api/v1/journal  (filters via parseJournalFilters + paging)
 func (h *Handlers) APIJournalList(w http.ResponseWriter, r *http.Request) {
 	tz := h.localTZ()
+	if err := checkJournalQuery(r, tz); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	filters := parseJournalFilters(r, tz)
 	limit := apiQueryInt(r, "limit", 50, 1, 200)
 	offset := apiQueryInt(r, "offset", 0, 0, 1_000_000)
@@ -133,7 +138,7 @@ func (h *Handlers) journalDetailJSON(ctx context.Context, e models.JournalEntry,
 	}
 	var strat *apiStrategyRef
 	if e.StrategyID != nil {
-		if s, err := h.Queries.GetStrategy(ctx, models.GetStrategyParams{ID: *e.StrategyID, UserID: userID(ctx)}); err == nil {
+		if s, err := h.rq().GetStrategy(ctx, models.GetStrategyParams{ID: *e.StrategyID, UserID: userID(ctx)}); err == nil {
 			strat = &apiStrategyRef{ID: s.ID, Name: s.Name} // short name only; never the body
 		}
 	}
@@ -400,7 +405,12 @@ func (h *Handlers) APIPrepareDay(w http.ResponseWriter, r *http.Request) {
 		Date string `json:"date"`
 	}
 	if r.Body != nil {
-		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body)
+		// No body means the default day; a broken one must not, or the caller
+		// gets another day than the one they asked for.
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			writeJSONError(w, http.StatusBadRequest, "bad JSON body; expected {\"date\": \"YYYY-MM-DD\"} or none")
+			return
+		}
 	}
 	resp, err := h.prepareDayEntries(r.Context(), body.Date)
 	if err != nil {

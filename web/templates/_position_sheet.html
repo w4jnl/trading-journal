@@ -67,7 +67,7 @@
 <h3 style="margin: 12px 0 6px; font-size: 13px;">Legs of this decision{{if .SetRisk}} <span class="muted" style="font-weight: 400;">· risk {{printf "%.2f" (deref .SetRisk)}} in total</span>{{end}}</h3>
 <div class="table-scroll">
   <table class="position-fills position-legs">
-    <thead><tr><th>Account</th><th>Symbol</th><th class="tabular">Qty</th><th class="tabular">Avg entry</th><th class="tabular">Stop</th><th class="tabular">Risk</th><th class="tabular">Target</th><th></th></tr></thead>
+    <thead><tr><th scope="col">Account</th><th scope="col">Symbol</th><th scope="col" class="tabular">Qty</th><th scope="col" class="tabular">Avg entry</th><th scope="col" class="tabular">Stop</th><th scope="col" class="tabular">Risk</th><th scope="col" class="tabular">Target</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
       <tr class="position-legs__self"><td>{{.AccountName}}</td><td class="num">{{.Symbol}}</td><td class="num">{{.Qty}}</td><td class="num">{{if .AvgEntry}}{{printf "%.2f" (deref .AvgEntry)}}{{else}}—{{end}}</td><td class="num">{{if .Stop}}{{printf "%g" (deref .Stop)}}{{else}}—{{end}}</td><td class="num">{{if .Risk}}{{printf "%.2f" (deref .Risk)}}{{else}}—{{end}}</td><td class="num">{{if .Target}}{{printf "%g" (deref .Target)}}{{else}}—{{end}}</td><td class="muted">this leg</td></tr>
     {{range .Legs}}
@@ -91,7 +91,7 @@
 <h3 style="margin: 12px 0 6px; font-size: 13px;">Fills of this position</h3>
 <div class="table-scroll">
   <table class="position-fills">
-    <thead><tr><th>Time</th><th>Side</th><th class="tabular">Qty</th><th class="tabular">Price</th><th>Via</th></tr></thead>
+    <thead><tr><th scope="col">Time</th><th scope="col">Side</th><th scope="col" class="tabular">Qty</th><th scope="col" class="tabular">Price</th><th scope="col">Via</th></tr></thead>
     <tbody>
     {{range .CycleFills}}
       <tr>

@@ -2,7 +2,6 @@ package oauth
 
 import (
 	"encoding/json"
-	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -188,8 +187,6 @@ func ClientDisplayName(c models.OauthClient) string {
 	}
 	return "an unnamed app (" + id + ")"
 }
-
-var errUnknownClient = errors.New("unknown client")
 
 // Registration rate limit: generous, because behind a reverse proxy every
 // external client shares the proxy's address, but enough to stop an

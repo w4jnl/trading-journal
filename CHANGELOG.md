@@ -13,6 +13,11 @@ built against it carries the same marketing version.
 - Every account an import creates waits for your Confirm: its type is a guess. IBKR and AMP accounts start as Live instead of Prop · Eval, so their equity is no longer counted with the evaluations. Accounts that exist already keep their type.
 - A MotiveWave export without the Order ID column is refused when it covers a period that already has fills from e-mail; it used to double them.
 - Deleting an account takes its legs out of the copy sets at once.
+- A lesson stays open until you mark it learned. It used to drop off the open list, the plan and the nudges after 30 days, unread.
+- A closed trade with no commission rate says "no rate" instead of a dash, since its net is then its gross.
+- The stop and target lab says when an instrument has no tick size and its steps are fixed ones.
+- "All lessons" and the coach's trade links bring you back to the page and filters you left.
+- Pages and the API no longer wait behind an import, a broker sync or the nightly backup for their reads.
 - A user folder made in `imports/inbox/` while the server runs, or a user created after their folder, is picked up within a minute.
 - Stopping the server finishes the import it is in and leaves waiting files in the inbox, where they used to land in `failed/` with "context canceled"; an open phone connection no longer uses up the time the AI reviews need to finish.
 - `/healthz` no longer reports the database down while an import or a backup is writing.
@@ -26,6 +31,16 @@ built against it carries the same marketing version.
 - `/mcp` refuses oversized requests, the MotiveWave listener warns when it is reachable without a password, and with `server.external_url` set the cross-site check goes by that address alone.
 - `config.example.yaml` no longer creates a journal for everyone the single sign-on lets through (`auto_provision: false`, the documented default). `ai.base_url` has no default any more: with `ai.enabled: true` it must be set.
 - The Docker image has a healthcheck (`trading-journal healthcheck`), releases carry build provenance, and `make build` stamps the version.
+- API and MCP: a filter value or date the server does not know is refused with a message that names it. The trades and journal lists used to drop it and answer with the whole log, so an assistant with a typo reviewed the wrong trades.
+- API and MCP: every trade carries its planned target and the instrument's tick size. The MCP journal list can be read past its first page (`offset`) and understands today, yesterday and last. The tools say which id they need, and take `tradeId`, `entryId` or `strategyId` where they used to know only `id`.
+- API numbers are rounded to cents, so no more `-58.000000000007276` in an assistant's review. The OpenAPI document matches what the server sends, nulls included, and a test keeps it so.
+- The web app works from the keyboard: the first Tab offers to skip the navigation, the menu on a phone is a real button that opens, closes and returns the focus, every control shows where the focus is, and the command palette keeps it and gives it back. The palette also finds Digest, Levels and the Stop & target lab.
+- Text and buttons are readable in both themes: links, the main buttons, hints, banners, picked tags and labels and the calendar's strong days reach the accessibility standard's contrast, and a test holds the colours to it.
+- On a phone an open position is a labelled card (entry, stop, target, risk, unrealised P&L) where it was a jumble of numbers, the trade list shows the note icon again, and large P&L figures stay inside their cards.
+- `g`, `n` and `b` in the trade sheet tag a trade's note at once, as documented; without a note they open the editor with the tag picked. The sheet's Back button shows only when there is something to go back to.
+- A wrong address or a refused request shows a page with the reason and a way back, not one line of text. The sign-in page has no navigation around it.
+- After an import the card says what to do next: confirm the new accounts, fill in the ticks of new instruments. Failures and the import log read as sentences. A ref that is taken, a file sent twice and a day that has not started say so too.
+- The review language can be set when the in-app AI is off, because assistants connected over MCP use it.
 
 ## 2.30.1, 2026-12-13
 

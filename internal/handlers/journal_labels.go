@@ -212,6 +212,28 @@ func labelsOut(m map[string][]string) map[string][]string {
 	return out
 }
 
+// EntryTagSave: POST /entries/{id}/tag (form: tag) - the g / n / b keys of the
+// trade sheet: tag an existing note without opening its editor. 204, or the
+// reason as text.
+func (h *Handlers) EntryTagSave(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	err = h.journalSvc().SetTag(ctx, userID(ctx), id, r.FormValue("tag"))
+	if errors.Is(err, journal.ErrNotFound) {
+		http.Error(w, "the note is gone", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		h.saveFailed(w, "tag note", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // saveFailed writes a service error from an editor save: bad input (an
 // unknown label key, a malformed field) is the browser's fault and gets a
 // 400 with the message; anything else is a server error.

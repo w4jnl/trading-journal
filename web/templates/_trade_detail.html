@@ -38,7 +38,7 @@
   </div>
   <div>
     <div class="label">Comm</div>
-    <div class="num">{{if .Commission}}{{printf "%.2f" (deref .Commission)}}{{else}}—{{end}}</div>
+    <div class="num">{{comm .Commission .GrossPnl}}</div>
   </div>
   <div>
     <div class="label">Net</div>
@@ -146,13 +146,13 @@
     <table>
       <thead>
         <tr>
-          <th>Time</th>
-          <th>Role</th>
-          <th>Side</th>
-          <th class="tabular">Price</th>
-          <th class="tabular">Qty</th>
-          <th class="tabular">Used</th>
-          <th>Exec id</th>
+          <th scope="col">Time</th>
+          <th scope="col">Role</th>
+          <th scope="col">Side</th>
+          <th scope="col" class="tabular">Price</th>
+          <th scope="col" class="tabular">Qty</th>
+          <th scope="col" class="tabular">Used</th>
+          <th scope="col">Exec id</th>
         </tr>
       </thead>
       <tbody>

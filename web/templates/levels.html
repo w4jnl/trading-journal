@@ -171,12 +171,12 @@
     {{if .TopZones}}
     <div class="table-scroll">
       <table>
-        <thead><tr><th class="tabular">Zone</th><th class="tabular">Distance</th><th>What meets there</th><th class="tabular">Score</th></tr></thead>
+        <thead><tr><th scope="col" class="tabular">Zone</th><th scope="col" class="tabular">Distance</th><th scope="col">What meets there</th><th scope="col" class="tabular">Score</th></tr></thead>
         <tbody>
           {{range .TopZones}}
           <tr class="lv-zone-row">
             <td class="num">{{printf "%.2f" .Center}}{{if ne .Low .High}}<div class="subtle">{{printf "%.2f" .Low}} – {{printf "%.2f" .High}}</div>{{end}}</td>
-            <td class="num {{if gt .Distance 0.0}}pnl-pos{{else if lt .Distance 0.0}}pnl-neg{{end}}">{{printf "%+.2f" .Distance}}{{if ne .ATRShare 0.0}}<div class="subtle">{{printf "%+.2f" .ATRShare}} ATR</div>{{end}}</td>
+            <td class="num {{pnlSign .Distance}}">{{printf "%+.2f" .Distance}}{{if ne .ATRShare 0.0}}<div class="subtle">{{printf "%+.2f" .ATRShare}} ATR</div>{{end}}</td>
             <td style="font-size: 12px;">{{.Names}}</td>
             <td class="num">{{.Score}}</td>
           </tr>
@@ -205,7 +205,7 @@
   <div class="card-title">All levels <span class="muted" style="font-weight: 400;">· <span class="num" id="lv-rows-shown">{{.RowsShown}}</span> of <span class="num">{{len .Rows}}</span></span></div>
   <div class="table-scroll">
     <table>
-      <thead><tr><th class="tabular">Price</th><th class="tabular">Distance</th><th class="tabular">Ticks</th><th class="tabular">ATR</th><th>Level</th><th>Kind</th><th>TF</th><th>Source</th><th class="tabular">Touches</th><th class="tabular">Score</th><th title="The score against the strongest level on the map">Strength</th></tr></thead>
+      <thead><tr><th scope="col" class="tabular">Price</th><th scope="col" class="tabular">Distance</th><th scope="col" class="tabular">Ticks</th><th scope="col" class="tabular">ATR</th><th scope="col">Level</th><th scope="col">Kind</th><th scope="col">TF</th><th scope="col">Source</th><th scope="col" class="tabular">Touches</th><th scope="col" class="tabular">Score</th><th scope="col" title="The score against the strongest level on the map">Strength</th></tr></thead>
       <tbody>
         {{range .Rows}}
         <tr class="lv-t{{.Tier}}" data-tier="{{.Tier}}" data-source="{{.Source}}"{{if .Hidden}} hidden{{end}}>

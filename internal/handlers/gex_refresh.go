@@ -79,7 +79,7 @@ func (h *Handlers) gexEntryTrade(ctx context.Context, e models.JournalEntry) (pr
 	if e.TradeID != nil {
 		tradeID = *e.TradeID
 	}
-	row := h.DB.QueryRowContext(ctx, `
+	row := h.rdb().QueryRowContext(ctx, `
 		SELECT t.id, t.symbol, t.symbol_root, t.direction, t.entry_time, t.entry_price, t.exit_time, t.exit_price, t.account_id, a.name, t.net_pnl
 		FROM trades t JOIN accounts a ON a.id = t.account_id
 		WHERE a.user_id = ? AND t.status = 'closed' AND t.exit_time IS NOT NULL
@@ -147,7 +147,7 @@ func (h *Handlers) JournalGexRefresh(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	e, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(ctx)})
+	e, err := h.rq().GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(ctx)})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
@@ -225,7 +225,7 @@ func (h *Handlers) AdminGexRefresh(w http.ResponseWriter, r *http.Request) {
 	if from > to {
 		from, to = to, from
 	}
-	rows, err := h.DB.QueryContext(ctx, `
+	rows, err := h.rdb().QueryContext(ctx, `
 		SELECT id FROM journal_entries
 		WHERE user_id = ? AND scope IN ('trade', 'group') AND instr(body, ?) > 0
 		  AND substr(entry_date, 1, 10) BETWEEN ? AND ?
@@ -252,7 +252,7 @@ func (h *Handlers) AdminGexRefresh(w http.ResponseWriter, r *http.Request) {
 		if h.AIReviews.EntryPending(id) {
 			continue // under AI review: its body is being written; the next run catches it
 		}
-		e, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(ctx)})
+		e, err := h.rq().GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(ctx)})
 		if err != nil {
 			failed++
 			continue

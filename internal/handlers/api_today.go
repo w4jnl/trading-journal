@@ -260,9 +260,9 @@ func (h *Handlers) todayJSON(r *http.Request) (map[string]any, error) {
 	if _, _, equityNow, byType, included, _, err := h.balanceSeriesForFilter(ctx, accountFilter{}, nil, nil, tz); err == nil && included > 0 {
 		types := make([]map[string]any, 0, len(byType))
 		for _, t := range byType {
-			types = append(types, map[string]any{"type": t.Type, "label": t.Label, "total": t.Total, "accounts": t.Accounts})
+			types = append(types, map[string]any{"type": t.Type, "label": t.Label, "total": roundMoney(t.Total), "accounts": t.Accounts})
 		}
-		equity["now"], equity["byType"], equity["known"] = equityNow, types, true
+		equity["now"], equity["byType"], equity["known"] = roundMoney(equityNow), types, true
 	}
 	if accounts, err := h.rq().ListAccounts(ctx, userID(ctx)); err == nil {
 		var change float64
@@ -271,11 +271,11 @@ func (h *Handlers) todayJSON(r *http.Request) (map[string]any, error) {
 				change += dayNet[a.ID]
 			}
 		}
-		equity["dayChange"] = change
+		equity["dayChange"] = roundMoney(change)
 	}
 	if all, err := h.fetchAnalyticsTrades(ctx, accountFilter{}, nil, nil); err == nil {
 		dd := computeDrawdown(all)
-		equity["currentDrawdown"], equity["underwater"] = dd.CurrentDD, dd.Underwater
+		equity["currentDrawdown"], equity["underwater"] = roundMoney(dd.CurrentDD), dd.Underwater
 		if dd.PeakAt != nil {
 			equity["peakAt"] = *dd.PeakAt
 		}
@@ -308,7 +308,7 @@ func (h *Handlers) todayJSON(r *http.Request) (map[string]any, error) {
 			"inRth":    markethours.InRTHWindow(now, chicago, 8*60+30, 15*60),
 		},
 		"stats":      stats.Totals,
-		"unrealized": map[string]any{"total": unreal, "stale": stale, "priced": priced, "unpriced": unpriced},
+		"unrealized": map[string]any{"total": roundMoney(unreal), "stale": stale, "priced": priced, "unpriced": unpriced},
 		"positions":  positions,
 		"plan":       planOut,
 		"decisions":  decisions,

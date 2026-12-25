@@ -248,7 +248,7 @@ func TestCollapseSetsAndSummaryUnit(t *testing.T) {
 	rows, _ := listTradesFiltered(ctx, h.DB, tradeFilters{Page: 1})
 	var inSet, alone int
 	for _, r := range rows {
-		a := apiTradeRowFrom(r)
+		a := apiTradeRowFrom(r, nil)
 		if a.SetID != nil && a.SetSize == 2 {
 			inSet++
 		} else if a.SetID == nil && a.SetSize == 0 {

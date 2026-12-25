@@ -272,7 +272,7 @@ func (h *Handlers) emailFillAlerts(ctx context.Context) []emailFillAlert {
 		}
 		byRef[f.Account] = append(byRef[f.Account], f)
 	}
-	users, err := h.Queries.ListUsers(ctx)
+	users, err := h.rq().ListUsers(ctx)
 	if err != nil {
 		h.logger().Warn("unprocessed email fills: list users", "err", err)
 		return nil
@@ -283,7 +283,7 @@ func (h *Handlers) emailFillAlerts(ctx context.Context) []emailFillAlert {
 		group := byRef[ref]
 		listed[ref] = true
 		a := emailFillAlert{Ref: ref}
-		owners, err := h.Queries.ListAccountsByRefAnyUser(ctx, models.ListAccountsByRefAnyUserParams{
+		owners, err := h.rq().ListAccountsByRefAnyUser(ctx, models.ListAccountsByRefAnyUserParams{
 			ImportSource: "motivewave_csv",
 			Ref:          ref,
 		})
@@ -311,7 +311,7 @@ func (h *Handlers) emailFillAlerts(ctx context.Context) []emailFillAlert {
 					continue
 				}
 				oid := f.OrderID
-				if _, err := h.Queries.GetExecutionByOrderID(ctx, models.GetExecutionByOrderIDParams{
+				if _, err := h.rq().GetExecutionByOrderID(ctx, models.GetExecutionByOrderIDParams{
 					AccountID: acct.ID, OrderID: &oid,
 				}); errors.Is(err, sql.ErrNoRows) {
 					if f.Action == importer.EmailSkippedAddress {
@@ -350,7 +350,7 @@ func (h *Handlers) emailFillAlerts(ctx context.Context) []emailFillAlert {
 			}
 			a := emailFillAlert{Ref: m.AccountRef, Status: "mismatch-accepted", Count: m.Count, LastSeen: m.LastSeen,
 				OwnerUser: userLabel(users, m.OwnerUserID), AddressedUser: userLabel(users, m.AddressedUserID)}
-			if owners, err := h.Queries.ListAccountsByRefAnyUser(ctx, models.ListAccountsByRefAnyUserParams{
+			if owners, err := h.rq().ListAccountsByRefAnyUser(ctx, models.ListAccountsByRefAnyUserParams{
 				ImportSource: "motivewave_csv", Ref: m.AccountRef,
 			}); err == nil && len(owners) > 0 {
 				a.OwnerName = owners[0].Name
@@ -408,7 +408,7 @@ func accountsSortRefs(active, dir string) map[string]string {
 // back to /accounts/{id} to update the row in place via HTMX.
 func (h *Handlers) AccountsPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	accounts, err := h.Queries.ListAccounts(ctx, auth.MustUser(ctx).ID)
+	accounts, err := h.rq().ListAccounts(ctx, auth.MustUser(ctx).ID)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list accounts: %w", err))
 		return
@@ -418,7 +418,7 @@ func (h *Handlers) AccountsPage(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, fmt.Errorf("load balances: %w", err))
 		return
 	}
-	lastRows, err := h.Queries.ListAccountLastFills(ctx, auth.MustUser(ctx).ID)
+	lastRows, err := h.rq().ListAccountLastFills(ctx, auth.MustUser(ctx).ID)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("last fills: %w", err))
 		return
@@ -651,7 +651,7 @@ func (h *Handlers) AccountsBulkSave(w http.ResponseWriter, r *http.Request) {
 	// Accounts whose `active` checkbox wasn't submitted (unchecked) are
 	// implicitly inactive — make sure we materialize their row too so we don't
 	// silently drop the toggle. Pull every account once, walk via the form map.
-	allAccounts, err := h.Queries.ListAccounts(ctx, auth.MustUser(ctx).ID)
+	allAccounts, err := h.rq().ListAccounts(ctx, auth.MustUser(ctx).ID)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list accounts: %w", err))
 		return
@@ -804,9 +804,7 @@ func (h *Handlers) AccountsCreate(w http.ResponseWriter, r *http.Request) {
 		CommissionSource: "rate",
 	})
 	if err != nil {
-		// Most likely a unique-key collision on (import_source, account_ref).
-		// Surface it inline so the user sees the message.
-		http.Redirect(w, r, "/accounts?flash=createfail&err="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/accounts?flash=createfail&err="+url.QueryEscape(accountCreateProblem(ref, err)), http.StatusSeeOther)
 		return
 	}
 	// An opening balance from the day before today, so the row shows the
@@ -916,7 +914,7 @@ func (h *Handlers) AccountsClone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	src, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: srcID, UserID: auth.MustUser(ctx).ID})
+	src, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: srcID, UserID: auth.MustUser(ctx).ID})
 	if err != nil {
 		http.Error(w, "source account not found", http.StatusNotFound)
 		return
@@ -942,8 +940,7 @@ func (h *Handlers) AccountsClone(w http.ResponseWriter, r *http.Request) {
 		CommissionSource: "rate",
 	})
 	if err != nil {
-		// Most likely a unique-key collision on (import_source, account_ref).
-		respondClone(w, r, 0, "/accounts?flash=createfail&err="+url.QueryEscape(err.Error()))
+		respondClone(w, r, 0, "/accounts?flash=createfail&err="+url.QueryEscape(accountCreateProblem(ref, err)))
 		return
 	}
 
@@ -957,6 +954,14 @@ func (h *Handlers) AccountsClone(w http.ResponseWriter, r *http.Request) {
 
 	dest := fmt.Sprintf("/accounts?flash=cloned&id=%d#row-%d", created.ID, created.ID)
 	respondClone(w, r, created.ID, dest)
+}
+
+// accountCreateProblem words a failed insert: nearly always the ref is taken.
+func accountCreateProblem(ref string, err error) string {
+	if strings.Contains(err.Error(), "UNIQUE") {
+		return fmt.Sprintf("you already have an account with the ref %q for this source", ref)
+	}
+	return err.Error()
 }
 
 // respondClone unifies the HTMX vs plain-form response path for the
@@ -1006,11 +1011,11 @@ func (h *Handlers) AccountsReassign(w http.ResponseWriter, r *http.Request) {
 	// a foreign destination would scatter their data into someone else's.
 	// The reassign queries themselves are keyed on account_id only.
 	uid := userID(ctx)
-	if _, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: srcID, UserID: uid}); err != nil {
+	if _, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: srcID, UserID: uid}); err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	if _, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: dstID, UserID: uid}); err != nil {
+	if _, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: dstID, UserID: uid}); err != nil {
 		http.Error(w, "target account not found", http.StatusNotFound)
 		return
 	}
@@ -1092,7 +1097,7 @@ func (h *Handlers) AccountsDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	acct, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: id, UserID: auth.MustUser(ctx).ID})
+	acct, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: id, UserID: auth.MustUser(ctx).ID})
 	if err != nil {
 		http.Error(w, "account not found", http.StatusNotFound)
 		return
@@ -1153,7 +1158,7 @@ func (h *Handlers) AccountsDelete(w http.ResponseWriter, r *http.Request) {
 // analytics views need to re-bucket existing data.
 func (h *Handlers) AccountsRecomputeAll(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	accounts, err := h.Queries.ListAccounts(ctx, auth.MustUser(ctx).ID)
+	accounts, err := h.rq().ListAccounts(ctx, auth.MustUser(ctx).ID)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list accounts: %w", err))
 		return
@@ -1226,7 +1231,7 @@ func (h *Handlers) AccountUpdate(w http.ResponseWriter, r *http.Request) {
 
 	// This form carries no e-mail alias or copy group: keep what the
 	// account has rather than clearing them.
-	prev, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: id, UserID: auth.MustUser(ctx).ID})
+	prev, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: id, UserID: auth.MustUser(ctx).ID})
 	if err != nil {
 		http.Error(w, "account not found", http.StatusNotFound)
 		return
@@ -1264,7 +1269,7 @@ func (h *Handlers) AccountUpdate(w http.ResponseWriter, r *http.Request) {
 // every (account_id, symbol) pair the account already has trades for, so that
 // commission and net P&L pick up a newly-set or changed firm.
 func (h *Handlers) recomputeAffectedTradesAfterFirmChange(ctx context.Context, accountID int64) error {
-	trades, err := h.Queries.ListTradesForAccount(ctx, accountID)
+	trades, err := h.rq().ListTradesForAccount(ctx, accountID)
 	if err != nil {
 		return fmt.Errorf("list trades: %w", err)
 	}
@@ -1309,7 +1314,7 @@ func (h *Handlers) AccountsRefetch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := auth.MustUser(ctx).ID
-	acct, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: id, UserID: uid})
+	acct, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: id, UserID: uid})
 	if err != nil {
 		http.Error(w, "account not found", http.StatusNotFound)
 		return
@@ -1318,7 +1323,7 @@ func (h *Handlers) AccountsRefetch(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/accounts?err=only+TopstepX+accounts+can+be+re-fetched", http.StatusSeeOther)
 		return
 	}
-	claim, err := h.Queries.GetAccountImportClaim(ctx, models.GetAccountImportClaimParams{ID: acct.ID, UserID: uid})
+	claim, err := h.rq().GetAccountImportClaim(ctx, models.GetAccountImportClaimParams{ID: acct.ID, UserID: uid})
 	if err != nil {
 		h.serverError(w, fmt.Errorf("read import claim: %w", err))
 		return

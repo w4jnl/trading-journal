@@ -65,19 +65,6 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
-const deleteUser = `-- name: DeleteUser :exec
-DELETE FROM users WHERE id = ?
-`
-
-// Removes the users row. All per-user data should be cleaned up before
-// calling this; see internal/auth/users.go DeletePurgeUser for the
-// transactional wipe sequence (FK NO ACTION on trades/executions/etc.
-// forces explicit leaf deletes first).
-func (q *Queries) DeleteUser(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteUser, id)
-	return err
-}
-
 const getUserByID = `-- name: GetUserByID :one
 SELECT id, username, email, password_hash, is_admin, is_active, display_name, created_at, last_login_at, ai_language, ai_send_chart, guardrail, auto_plan, ai_profile, mw_fill_address FROM users WHERE id = ? LIMIT 1
 `

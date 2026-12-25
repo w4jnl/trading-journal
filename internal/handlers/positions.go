@@ -332,7 +332,7 @@ func (h *Handlers) loadPosition(w http.ResponseWriter, r *http.Request) (positio
 		return positionView{}, false
 	}
 	symbol := r.PathValue("symbol")
-	acct, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: accountID, UserID: userID(ctx)})
+	acct, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: accountID, UserID: userID(ctx)})
 	if err != nil {
 		http.Error(w, "account not found", http.StatusNotFound)
 		return positionView{}, false
@@ -477,7 +477,7 @@ func (h *Handlers) savePositionPlan(ctx context.Context, pos positionView, in po
 	derivedStop := false
 	if stop != nil && !positions.StopProtects(pos.Direction, *pos.AvgEntry, *stop) {
 		// Trailed into profit (or a typo): the risk on record stays.
-	} else if inst, err := h.Queries.GetInstrument(ctx, pos.SymbolRoot); err == nil {
+	} else if inst, err := h.rq().GetInstrument(ctx, pos.SymbolRoot); err == nil {
 		stopEdited := !sameFloat(stop, pos.Stop)
 		riskEdited := !sameFloat(risk, pos.Risk)
 		switch {
@@ -507,7 +507,7 @@ func (h *Handlers) savePositionPlan(ctx context.Context, pos positionView, in po
 	if allLegs {
 		for _, leg := range pos.Legs {
 			lstop, lrisk := stop, risk
-			if inst, err := h.Queries.GetInstrument(ctx, leg.SymbolRoot); err == nil && leg.AvgEntry != nil {
+			if inst, err := h.rq().GetInstrument(ctx, leg.SymbolRoot); err == nil && leg.AvgEntry != nil {
 				switch {
 				case stop != nil && !positions.StopProtects(leg.Direction, *leg.AvgEntry, *stop):
 					lrisk = leg.Risk
