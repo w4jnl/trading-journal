@@ -23,7 +23,8 @@ xcrun simctl launch booted nl.w4j.tradingjournal -serverURL http://127.0.0.1:187
 ```
 
 `-open` takes a route: `today`, `day/2026-10-14`, `trade/<id>`, `position/<account>/<symbol>`,
-`journal/<id>`, `nudges`, `plan`, `accounts`, `settings`. The same routes open from
+`journal/<id>`, `nudges`, `plan`, `accounts`, `account/<id>`, `account/<id>/trades`, `settings`,
+`settings/notifications`. The same routes open from
 `tj://open/<route>` (`xcrun simctl openurl booted tj://open/accounts`).
 
 `SERVER=http://… KEY=tj_… SHOTS=/dir make ios-screens` walks the tabs and writes a PNG per
@@ -36,7 +37,8 @@ In the web app: Settings → Phone app → *Pair a phone* shows a code and a QR 
 `tj://pair?server=…&code=…` for five minutes. The app scans it (or takes the code typed),
 exchanges it on `POST /api/v1/pair` for a key of kind `device`, and keeps the key in the
 keychain group it shares with its extensions. *Unpair* on the web revokes the key; *Sign out*
-in the app forgets it on the phone.
+in the app forgets it on the phone and asks the journal to stop its pushes; the key itself stays
+valid until it is unpaired.
 
 ## On a phone
 
@@ -66,8 +68,7 @@ once per server and token) and decides what this phone gets: each kind on or off
 breaks through Focus, closed trades only in regular hours, and the Live Activity choices. The
 server keeps a copy per phone and filters before every push. Two extensions dress the push:
 `TJNotificationService` puts the trade's chart on a closed-trade push, `TJNotificationContent`
-is the expanded card (`Shared/NotificationCard.swift`) that fetches the live numbers and marks a
-nudge seen in place. Both read the server's address and the key from the keychain group the app
+is the expanded card (`Shared/NotificationCard.swift`) that fetches the live numbers. Both read the server's address and the key from the keychain group the app
 shares, so they work once the app ran after an update. On the Lock Screen a nudge offers Seen
 and Open, a closed trade Note… (dictation included) and Open; a swipe away marks a nudge seen;
 the server's silent sync takes seen nudges off the Lock Screen and keeps the badge right.
@@ -121,7 +122,10 @@ asleep in a pocket still counts): the device key stays in the shared keychain as
 client keeps streaming behind the cover, and the server-side control remains revoking the
 device from the web app. **Hide amounts until unlocked** puts `.privacySensitive` on the money
 in the widgets, the Live Activity and the notification cards; the phone's own unlock reveals
-them, and the activity follows at its next update.
+them, and the activity follows at its next update. A notification's text is plain and cannot
+redact itself, so `TJNotificationService` masks the figures in it before it shows. The two
+notification extensions have no App Group: they read the choice from a copy in the shared keychain.
+A pairing link that arrives while the app is locked waits for the unlock (`LockGate.pendingURL`).
 
 ## Layout
 
@@ -129,7 +133,9 @@ them, and the activity follows at its next update.
   API's JSON as Swift types, one decoder), `API.swift` (`TJAPI`: one bearer key, JSON in and
   out), `Keychain.swift`, `Brand.swift` (the web app's tokens, Inter and JetBrains Mono from
   `Fonts/`), `Formatting.swift`, `Markdown.swift`, `Route.swift`.
-- `TradingJournal/Model/`: `Client` (Today over the SSE stream, reads, actions), `Settings`.
+- `TradingJournal/Model/`: `Client` (Today over the SSE stream, reads, actions), `Settings`,
+  `Refresh.swift` (a run of version events announced once, one reload at a time per screen and only
+  for the one showing, the warm-up of what moved).
 - `TradingJournal/Views/`: one file per screen; `Components.swift` holds the cards, pills, P&L
   chips, stat strips and the heat cell, `Images.swift` the authenticated image, `MarkdownView.swift`
   the notes, `ConnectionViews.swift` the connection line, the stored-answer banner and the reloads.
