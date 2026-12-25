@@ -257,6 +257,7 @@ func (s *Service) Create(ctx context.Context, userID int64, in CreateInput) (mod
 		return none, nil, err
 	}
 	labelled := func(e models.JournalEntry) (models.JournalEntry, *Conflict, error) {
+		defer s.changed(ctx, userID) // the entry is written, whatever its labels do
 		// Create serves the REST API and MCP: what it sets was not typed in
 		// an editor.
 		api := SourceAPI
@@ -276,7 +277,6 @@ func (s *Service) Create(ctx context.Context, userID int64, in CreateInput) (mod
 		if err := s.writeLabels(ctx, e.ID, KindEmotion, emotions, false, SourceAPI); err != nil {
 			return none, nil, err
 		}
-		s.changed(ctx, userID)
 		return e, nil, nil
 	}
 	body := strings.TrimSpace(in.Body)

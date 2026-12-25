@@ -39,6 +39,12 @@ SELECT id, side, qty, price, exec_time FROM executions
 WHERE account_id = ? AND symbol = ? AND order_id IS NULL
   AND import_method != 'mw_email' AND deleted_at IS NULL;
 
+-- name: ListProvisionalExecsForAccount :many
+-- The live fill-mail rows of an account. A CSV without order ids cannot
+-- supersede them, so the import checks for an overlap before it writes.
+SELECT symbol, exec_time FROM executions
+WHERE account_id = ? AND import_method = 'mw_email' AND deleted_at IS NULL;
+
 -- name: DeleteProvisionalByOrderID :many
 -- CSV supersede: the authoritative import for this (account, order) has
 -- arrived, so the provisional email snapshot goes away. Tombstoned rows are

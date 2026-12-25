@@ -249,6 +249,7 @@ func (h *Handlers) StrategyCreate(w http.ResponseWriter, r *http.Request) {
 		redirectLibrary(w, r, "strategies", "", "could not create strategy (name already used?): "+err.Error())
 		return
 	}
+	defer h.strategyChanged(userID(ctx)) // the row is in, whatever the checklist does
 	if err := h.journalSvc().SetChecklistItems(ctx, userID(ctx), st.ID, journal.ParseChecklistText(r.PostFormValue("checklist"))); err != nil {
 		redirectLibrary(w, r, "strategies", "", "strategy created, but its checklist could not be saved: "+err.Error())
 		return
@@ -282,6 +283,7 @@ func (h *Handlers) StrategyUpdate(w http.ResponseWriter, r *http.Request) {
 		redirectLibrary(w, r, "strategies", "", "could not update strategy: "+err.Error())
 		return
 	}
+	defer h.strategyChanged(userID(ctx))
 	if err := h.journalSvc().SetChecklistItems(ctx, userID(ctx), id, journal.ParseChecklistText(r.PostFormValue("checklist"))); err != nil {
 		redirectLibrary(w, r, "strategies", "", "strategy saved, but its checklist could not be: "+err.Error())
 		return
@@ -303,6 +305,7 @@ func (h *Handlers) StrategyDelete(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, fmt.Errorf("delete strategy: %w", err))
 		return
 	}
+	h.strategyChanged(userID(ctx))
 	redirectLibrary(w, r, "strategies", "deleted", "")
 }
 
@@ -320,6 +323,7 @@ func (h *Handlers) StrategyArchive(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, fmt.Errorf("archive strategy: %w", err))
 		return
 	}
+	h.strategyChanged(userID(ctx))
 	redirectLibrary(w, r, "strategies", "archived", "")
 }
 
@@ -335,6 +339,7 @@ func (h *Handlers) StrategyUnarchive(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, fmt.Errorf("unarchive strategy: %w", err))
 		return
 	}
+	h.strategyChanged(userID(ctx))
 	redirectLibrary(w, r, "strategies", "unarchived", "")
 }
 

@@ -20,11 +20,12 @@ import (
 // a file has been quiet for a configurable interval (the file may still be
 // copying when the first event arrives).
 //
-// Per-user routing: imports/inbox/<username>/ subdirs are scanned at startup
-// and each one is watched as its own user-scoped inbox. A file in
+// Per-user routing: each imports/inbox/<username>/ subdir is watched as its
+// own user-scoped inbox. They are scanned at startup, when one is created and
+// every RescanEvery, so a folder or a user added later needs no restart. A file in
 // /path/inbox/alice/foo.csv is imported with alice's user_id and moves to
 // /path/processed/alice/<ts>_foo.csv on success. Subdirs whose name doesn't
-// resolve to an active user are logged and skipped.
+// resolve to an active user are logged and skipped until they do.
 //
 // The flat /path/inbox/foo.csv layout is still honored for backward compat:
 // files directly under InboxDir are attributed to Service.UserID and move
@@ -41,8 +42,11 @@ type Watcher struct {
 	Service    *ImportService
 	QuietDelay time.Duration // debounce window; defaults to 2s
 	Logger     *slog.Logger
+	// RescanEvery is how often unwatched subdirs are looked at again (a user
+	// created after their folder); defaults to 1 minute.
+	RescanEvery time.Duration
 
-	// DB is consulted at startup to resolve subdir names to user_ids.
+	// DB is consulted to resolve subdir names to user_ids.
 	// If nil the watcher only honors the flat layout (legacy behavior).
 	DB *sql.DB
 }
@@ -84,11 +88,6 @@ func (w *Watcher) Run(ctx context.Context) error {
 	}
 	log := w.logger()
 
-	dirs, err := w.resolveWatchedDirs()
-	if err != nil {
-		return err
-	}
-
 	importCh := make(chan importJob, 64)
 	processorDone := make(chan struct{})
 	stop := make(chan struct{}) // closed on return; see the deferred shutdown below
@@ -99,7 +98,17 @@ func (w *Watcher) Run(ctx context.Context) error {
 		for {
 			select {
 			case p := <-importCh:
-				if _, err := w.Service.ImportFileForUser(ctx, p.path, p.dir.UserID, p.dir.Username); err != nil {
+				// Shutting down: leave the file for the next boot sweep. One
+				// that has started runs to its end - cancelled half-way it
+				// would be filed under failed/ although nothing is wrong
+				// with it.
+				if ctx.Err() != nil {
+					continue
+				}
+				if _, err := os.Stat(p.path); err != nil {
+					continue // queued twice and already moved
+				}
+				if _, err := w.Service.ImportFileForUser(context.WithoutCancel(ctx), p.path, p.dir.UserID, p.dir.Username); err != nil {
 					log.Error("watcher import failed", "path", p.path, "err", err)
 				}
 			case <-stop:
@@ -124,34 +133,11 @@ func (w *Watcher) Run(ctx context.Context) error {
 		<-processorDone
 	}()
 
-	// Boot sweep for each watched dir.
-	for _, d := range dirs {
-		w.bootSweep(ctx, d, importCh)
-	}
-
 	fw, err := fsnotify.NewWatcher()
 	if err != nil {
 		return fmt.Errorf("fsnotify: %w", err)
 	}
 	defer fw.Close()
-
-	// Map path -> watchedDir so an event tells us who the file belongs to.
-	dirByPath := map[string]watchedDir{}
-	for _, d := range dirs {
-		if err := fw.Add(d.Path); err != nil {
-			log.Warn("add watch", "dir", d.Path, "err", err)
-			continue
-		}
-		dirByPath[d.Path] = d
-		if d.Username != "" {
-			log.Info("watching user inbox", "dir", d.Path, "user", d.Username, "user_id", d.UserID)
-		} else {
-			log.Info("watching flat inbox", "dir", d.Path, "fallback_user_id", d.UserID)
-		}
-	}
-	if len(dirByPath) == 0 {
-		log.Warn("no watchable inbox dirs resolved; nothing will be auto-imported")
-	}
 
 	enqueueAfterQuiet := func(path string, d watchedDir) {
 		mu.Lock()
@@ -174,21 +160,86 @@ func (w *Watcher) Run(ctx context.Context) error {
 		})
 	}
 
+	// dirByPath tells an event's owner; only this goroutine touches it.
+	dirByPath := map[string]watchedDir{}
+	skipped := map[string]bool{} // unresolved subdirs already warned about
+	// scan starts watching every inbox that is not watched yet and imports
+	// what already lies in it. Watch first, sweep second: a file that lands
+	// in between is seen twice at worst, and the second import finds it gone.
+	// At boot the files are at rest; later (a folder just copied in) they may
+	// still be growing, so they wait out the quiet delay like any drop.
+	enqueueNow := func(path string, d watchedDir) {
+		select {
+		case importCh <- importJob{path: path, dir: d}:
+		case <-ctx.Done():
+		}
+	}
+	scan := func(enqueue func(string, watchedDir)) error {
+		dirs, err := w.resolveWatchedDirs(skipped)
+		if err != nil {
+			return err
+		}
+		for _, d := range dirs {
+			if _, ok := dirByPath[d.Path]; ok {
+				continue
+			}
+			if err := fw.Add(d.Path); err != nil {
+				log.Warn("add watch", "dir", d.Path, "err", err)
+				continue
+			}
+			dirByPath[d.Path] = d
+			if d.Username != "" {
+				log.Info("watching user inbox", "dir", d.Path, "user", d.Username, "user_id", d.UserID)
+			} else {
+				log.Info("watching flat inbox", "dir", d.Path, "fallback_user_id", d.UserID)
+			}
+			w.sweep(d, enqueue)
+		}
+		return nil
+	}
+	if err := scan(enqueueNow); err != nil {
+		return err
+	}
+	if len(dirByPath) == 0 {
+		log.Warn("no watchable inbox dirs resolved; nothing will be auto-imported")
+	}
+	every := w.RescanEvery
+	if every <= 0 {
+		every = time.Minute
+	}
+	rescan := time.NewTicker(every)
+	defer rescan.Stop()
+
 	for {
 		select {
 		case ev, ok := <-fw.Events:
 			if !ok {
 				return nil
 			}
+			if ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0 {
+				// A user folder that went away took its watch with it; the
+				// next scan picks it up again if it returns.
+				if name := filepath.Clean(ev.Name); name != filepath.Clean(w.InboxDir) {
+					delete(dirByPath, name)
+				}
+				continue
+			}
 			if ev.Op&(fsnotify.Create|fsnotify.Write) == 0 {
 				continue
+			}
+			if ev.Op&fsnotify.Create != 0 && filepath.Dir(ev.Name) == filepath.Clean(w.InboxDir) {
+				if fi, err := os.Stat(ev.Name); err == nil && fi.IsDir() {
+					if err := scan(enqueueAfterQuiet); err != nil {
+						log.Warn("rescan inbox", "err", err)
+					}
+					continue
+				}
 			}
 			if !isImportable(ev.Name) {
 				continue
 			}
 			// The event's parent dir tells us which user owns this drop.
-			parent := filepath.Dir(ev.Name)
-			d, ok := dirByPath[parent]
+			d, ok := dirByPath[filepath.Dir(ev.Name)]
 			if !ok {
 				log.Warn("event from unwatched dir; ignoring", "path", ev.Name)
 				continue
@@ -199,6 +250,10 @@ func (w *Watcher) Run(ctx context.Context) error {
 				return nil
 			}
 			log.Warn("fsnotify error", "err", err)
+		case <-rescan.C:
+			if err := scan(enqueueAfterQuiet); err != nil {
+				log.Warn("rescan inbox", "err", err)
+			}
 		case <-ctx.Done():
 			return nil
 		}
@@ -208,11 +263,12 @@ func (w *Watcher) Run(ctx context.Context) error {
 // resolveWatchedDirs scans InboxDir for per-user subdirs and resolves each
 // to a user_id. The flat InboxDir itself is always included as a fallback
 // (attributed to Service.UserID) so a single-user deploy keeps working
-// without restructuring its filesystem.
-func (w *Watcher) resolveWatchedDirs() ([]watchedDir, error) {
+// without restructuring its filesystem. An unresolved subdir is warned about
+// once, remembered in skipped.
+func (w *Watcher) resolveWatchedDirs(skipped map[string]bool) ([]watchedDir, error) {
 	log := w.logger()
 	out := []watchedDir{{
-		Path:     w.InboxDir,
+		Path:     filepath.Clean(w.InboxDir),
 		UserID:   w.Service.UserID, // bootstrap fallback
 		Username: "",
 	}}
@@ -231,11 +287,15 @@ func (w *Watcher) resolveWatchedDirs() ([]watchedDir, error) {
 		sub := filepath.Join(w.InboxDir, name)
 		uid, ok := w.resolveUser(name)
 		if !ok {
-			log.Warn("inbox subdir does not match an active user; skipping",
-				"dir", sub, "username", name,
-				"hint", "run `./trading-journal users add "+name+"` or rename the directory")
+			if !skipped[sub] {
+				skipped[sub] = true
+				log.Warn("inbox subdir does not match an active user; skipping",
+					"dir", sub, "username", name,
+					"hint", "run `./trading-journal users add "+name+"` or rename the directory")
+			}
 			continue
 		}
+		delete(skipped, sub)
 		out = append(out, watchedDir{Path: sub, UserID: uid, Username: name})
 	}
 	return out, nil
@@ -262,13 +322,12 @@ func (w *Watcher) resolveUser(username string) (int64, bool) {
 	return id, true
 }
 
-// bootSweep imports any non-hidden CSV files already sitting in d.Path at
-// startup. Files are dispatched through the channel that the run loop
-// drains, attributed to d's user.
-func (w *Watcher) bootSweep(ctx context.Context, d watchedDir, importCh chan<- importJob) {
+// sweep queues any non-hidden CSV files already sitting in d.Path when
+// it is first watched, attributed to d's user.
+func (w *Watcher) sweep(d watchedDir, enqueue func(string, watchedDir)) {
 	entries, err := os.ReadDir(d.Path)
 	if err != nil {
-		w.logger().Warn("boot sweep readdir", "dir", d.Path, "err", err)
+		w.logger().Warn("sweep readdir", "dir", d.Path, "err", err)
 		return
 	}
 	for _, e := range entries {
@@ -279,11 +338,7 @@ func (w *Watcher) bootSweep(ctx context.Context, d watchedDir, importCh chan<- i
 		if !isImportable(path) {
 			continue
 		}
-		select {
-		case importCh <- importJob{path: path, dir: d}:
-		case <-ctx.Done():
-			return
-		}
+		enqueue(path, d)
 	}
 }
 

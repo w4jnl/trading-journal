@@ -103,12 +103,12 @@ func (h *Handlers) createStrategy(ctx context.Context, uid int64, in strategyInp
 	if err != nil {
 		return apiStrategyWritten{}, strategyDBError(name, err)
 	}
+	defer h.strategyChanged(uid) // the row is in, whatever the checklist does
 	if in.Checklist != nil {
 		if err := h.journalSvc().SetChecklistItems(ctx, uid, s.ID, cleanChecklist(in.Checklist)); err != nil {
 			return apiStrategyWritten{}, fmt.Errorf("strategy checklist: %w", err)
 		}
 	}
-	h.strategyChanged(uid)
 	return apiStrategyWritten{apiStrategy: h.apiStrategyObj(ctx, s), Images: stored}, nil
 }
 
@@ -144,12 +144,12 @@ func (h *Handlers) updateStrategy(ctx context.Context, uid, id int64, in strateg
 	if err := h.Queries.UpdateStrategy(ctx, models.UpdateStrategyParams{Name: name, Body: body, ID: id, UserID: uid}); err != nil {
 		return apiStrategyWritten{}, strategyDBError(name, err)
 	}
+	defer h.strategyChanged(uid)
 	if in.Checklist != nil {
 		if err := h.journalSvc().SetChecklistItems(ctx, uid, id, cleanChecklist(in.Checklist)); err != nil {
 			return apiStrategyWritten{}, fmt.Errorf("strategy checklist: %w", err)
 		}
 	}
-	h.strategyChanged(uid)
 	s, err = h.Queries.GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: uid})
 	if err != nil {
 		return apiStrategyWritten{}, fmt.Errorf("reload strategy: %w", err)

@@ -179,10 +179,10 @@ func (s *Service) AcceptSuggestion(ctx context.Context, userID, entryID int64, k
 	default:
 		return ErrNotFound
 	}
+	defer s.changed(ctx, userID) // the value is on the entry already
 	if err := s.Q.DeleteSuggestion(ctx, models.DeleteSuggestionParams{JournalEntryID: entryID, Kind: kind, Value: value}); err != nil {
 		return fmt.Errorf("drop suggestion: %w", err)
 	}
-	s.changed(ctx, userID)
 	return nil
 }
 

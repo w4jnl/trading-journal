@@ -3,6 +3,20 @@
 The server and the phone app share one version: a release tag names the server, and the app
 built against it carries the same marketing version.
 
+## Unreleased
+
+### Server
+
+- Filling in an instrument's ticks, changing a commission rate, changing an account's firm, Recompute all and moving trades between accounts now recompute the trades of whoever owns them. On a server with several users only the first user's trades followed; the others kept their old P&L with a line in the log.
+- An import that adds nothing no longer announces a change. The broker polls re-send their last day every time, so every poll refreshed all open pages and pushed every phone, which fetched again and asked for the next poll.
+- Balance entries, strategy edits, applied strategy drafts, a dismissed stop-and-target suggestion and a claimed e-mail account refresh the open pages, the phone and the guardrail, as their API twins did. A save that fails half-way announces the half that was written.
+- Every account an import creates waits for your Confirm: its type is a guess. IBKR and AMP accounts start as Live instead of Prop · Eval, so their equity is no longer counted with the evaluations. Accounts that exist already keep their type.
+- A MotiveWave export without the Order ID column is refused when it covers a period that already has fills from e-mail; it used to double them.
+- Deleting an account takes its legs out of the copy sets at once.
+- A user folder made in `imports/inbox/` while the server runs, or a user created after their folder, is picked up within a minute.
+- Stopping the server finishes the import it is in and leaves waiting files in the inbox, where they used to land in `failed/` with "context canceled"; an open phone connection no longer uses up the time the AI reviews need to finish.
+- `/healthz` no longer reports the database down while an import or a backup is writing.
+
 ## 2.30.1, 2026-12-13
 
 ### Server

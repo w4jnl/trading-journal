@@ -295,6 +295,15 @@ func (h *Handlers) SettingsAccountVisibilitySave(w http.ResponseWriter, r *http.
 	}
 	uid := userID(ctx)
 	changed := 0
+	// The flag changes every default aggregate (dashboard, calendar, the
+	// phone's stats and widgets) without a trade moving: open pages learn of
+	// it only through the version. Deferred: each row commits on its own, so
+	// the ones before a failure count too.
+	defer func() {
+		if changed > 0 {
+			h.LiveData.Bump(uid)
+		}
+	}()
 	for _, a := range accounts {
 		if a.Active != 1 {
 			continue // retired accounts aren't in the selector; leave their flag alone
@@ -313,12 +322,6 @@ func (h *Handlers) SettingsAccountVisibilitySave(w http.ResponseWriter, r *http.
 			return
 		}
 		changed++
-	}
-	// The flag changes every default aggregate (dashboard, calendar, the
-	// phone's stats and widgets) without a trade moving: open pages learn of
-	// it only through the version.
-	if changed > 0 {
-		h.LiveData.Bump(uid)
 	}
 	http.Redirect(w, r, "/settings?flash=visibility", http.StatusSeeOther)
 }

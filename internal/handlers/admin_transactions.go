@@ -371,6 +371,18 @@ func (h *Handlers) AdminTransactionsBulkSave(w http.ResponseWriter, r *http.Requ
 	tz := h.localTZ()
 	touched := map[acctSym]bool{}
 	changed := 0
+	// Each row commits on its own, so the rows before a failing one still
+	// need their trades re-derived: every return below runs this first.
+	finish := func() {
+		for k := range touched {
+			if err := h.ImportSvc.RebuildTradesForAccountSymbol(ctx, uid, k.accountID, k.symbol); err != nil {
+				h.logger().Warn("reconcile bulk rebuild", "account", k.accountID, "symbol", k.symbol, "err", err)
+			}
+		}
+		if changed > 0 {
+			h.LiveData.Bump(uid)
+		}
+	}
 	for id, ri := range byID {
 		cur, err := h.Queries.GetExecutionForUser(ctx, models.GetExecutionForUserParams{ID: id, UserID: uid})
 		if err != nil || cur.CommissionSource == "inline" {
@@ -412,6 +424,7 @@ func (h *Handlers) AdminTransactionsBulkSave(w http.ResponseWriter, r *http.Requ
 			continue
 		}
 		if err := h.Queries.UpsertInstrumentStub(ctx, models.UpsertInstrumentStubParams{SymbolRoot: ri.root}); err != nil {
+			finish()
 			h.serverError(w, fmt.Errorf("upsert instrument: %w", err))
 			return
 		}
@@ -419,6 +432,7 @@ func (h *Handlers) AdminTransactionsBulkSave(w http.ResponseWriter, r *http.Requ
 			Symbol: ri.symbol, SymbolRoot: ri.root, Side: ri.side, Qty: qty, Price: price,
 			ExecTime: execTime, ID: id, UserID: uid,
 		}); err != nil {
+			finish()
 			h.serverError(w, fmt.Errorf("update execution %d: %w", id, err))
 			return
 		}
@@ -429,14 +443,7 @@ func (h *Handlers) AdminTransactionsBulkSave(w http.ResponseWriter, r *http.Requ
 		changed++
 	}
 
-	for k := range touched {
-		if err := h.ImportSvc.RebuildTradesForAccountSymbol(ctx, uid, k.accountID, k.symbol); err != nil {
-			h.logger().Warn("reconcile bulk rebuild", "account", k.accountID, "symbol", k.symbol, "err", err)
-		}
-	}
-	if changed > 0 {
-		h.LiveData.Bump(uid)
-	}
+	finish()
 	msg := "no changes"
 	if changed > 0 {
 		msg = fmt.Sprintf("saved %d change(s)", changed)

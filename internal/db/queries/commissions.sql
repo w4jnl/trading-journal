@@ -1,28 +1,27 @@
 -- name: ListAccountSymbolKeysForRoot :many
 -- Inline-commission accounts (TopstepX trades CSV) are excluded: their trades
 -- are the source of truth, so a FIFO rebuild would clobber the CSV-provided
--- commissions. Scoped by user_id so an admin instrument-setup recompute
--- doesn't touch other users' accounts.
-SELECT DISTINCT e.account_id, e.symbol
+-- commissions. Every user's accounts: tick specs are global reference data,
+-- so filling in a stub must recompute everyone's trades on it. The owner
+-- comes along because the rebuild runs per user.
+SELECT DISTINCT a.user_id, e.account_id, e.symbol
 FROM executions e
 JOIN accounts a ON e.account_id = a.id
 WHERE e.symbol_root = ?
-  AND a.user_id = ?
   AND a.commission_source = 'rate'
-ORDER BY e.account_id, e.symbol;
+ORDER BY a.user_id, e.account_id, e.symbol;
 
 -- name: ListAccountSymbolKeysForCell :many
--- Same inline-account + user_id scoping as ListAccountSymbolKeysForRoot.
-SELECT DISTINCT e.account_id, e.symbol
+-- Same inline-account rule and all-users scope as ListAccountSymbolKeysForRoot.
+SELECT DISTINCT a.user_id, e.account_id, e.symbol
 FROM executions e
 JOIN accounts a ON e.account_id = a.id
 JOIN instruments i ON e.symbol_root = i.symbol_root
 WHERE a.firm = ?
   AND i.asset_class = ?
   AND i.size_class = ?
-  AND a.user_id = ?
   AND a.commission_source = 'rate'
-ORDER BY e.account_id, e.symbol;
+ORDER BY a.user_id, e.account_id, e.symbol;
 
 -- name: ListAssetClasses :many
 SELECT * FROM asset_classes ORDER BY sort_order, code;

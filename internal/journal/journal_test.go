@@ -157,8 +157,9 @@ func TestServiceSavesAndLinks(t *testing.T) {
 	if labels, err := s.EntryLabels(ctx, uid, dayEntry.ID); err != nil || len(labels[KindMistake]) != 0 || len(labels[KindEmotion]) != 1 || labels[KindEmotion][0] != "calm" {
 		t.Fatalf("labels after update = %v (%v), want only emotion calm", labels, err)
 	}
-	if _, err := s.SaveDay(ctx, uid, day, Fields{Body: "x", Mistakes: []string{"made-up"}}); err == nil {
-		t.Fatal("unknown label accepted")
+	// The body is written before the labels are refused: that is news too.
+	if _, err := s.SaveDay(ctx, uid, day, Fields{Body: "x", Mistakes: []string{"made-up"}}); err == nil || bumps != 3 {
+		t.Fatalf("unknown label: err=%v bumps=%d, want refused with the third bump", err, bumps)
 	}
 	if err := s.SetLabels(ctx, uid, dayEntry.ID, KindMistake, []string{"fomo"}, false); err != nil {
 		t.Fatal(err)
@@ -172,7 +173,7 @@ func TestServiceSavesAndLinks(t *testing.T) {
 	if err := s.SetLabels(ctx, 2, dayEntry.ID, KindMistake, []string{"fomo"}, true); err != ErrNotFound {
 		t.Fatalf("another user's labels: err=%v, want ErrNotFound", err)
 	}
-	if out, err := s.SaveDay(ctx, uid, day, Fields{}); err != nil || out != OutcomeDeleted || bumps != 5 {
+	if out, err := s.SaveDay(ctx, uid, day, Fields{}); err != nil || out != OutcomeDeleted || bumps != 6 {
 		t.Fatalf("empty save deletes: out=%q err=%v bumps=%d", out, err, bumps)
 	}
 	if ok, err := s.DeleteDay(ctx, uid, day); err != nil || ok {

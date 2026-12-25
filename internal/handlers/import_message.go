@@ -55,7 +55,8 @@ func humanizeImportMessage(msg *string) importNote {
 	case reSkippedRows.MatchString(body):
 		m := reSkippedRows.FindStringSubmatch(body)
 		n.Summary = fmt.Sprintf("Imported, but %s rows were left out: %s.", m[1], m[2])
-	case strings.Contains(body, "already orders-imported"), strings.Contains(body, "already trades-imported"):
+	case strings.Contains(body, "already orders-imported"), strings.Contains(body, "already trades-imported"),
+		strings.Contains(body, "no Order ID column to match"):
 		n.Summary = body // written for people already
 	case phase == "ingest":
 		n.Summary = "The file parsed, but saving its fills failed: " + body + "."

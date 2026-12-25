@@ -28,7 +28,7 @@
 {{if .FlashErr}}<div class="flash error">{{.FlashErr}}</div>{{end}}
 
 <div class="card card--warn mb-16">
-  Accounts are auto-created from CSV imports and start as <strong>Prop · Eval</strong>. Set <strong>firm</strong> (drives commission lookup) and adjust <strong>type</strong> as accounts get funded or moved live. Changing the firm refreshes commissions on existing trades. Uncheck <strong>Active</strong> to retire an account — its trades stay in the database but are hidden from the dashboard, calendar, and analytics. They can still be revealed on the <a href="/trades">trades</a> page behind a toggle.
+  Accounts are auto-created from imports with a guessed type: <strong>Live</strong> for IBKR and AMP, <strong>Prop · Eval</strong> for the rest. They wait for your Confirm, because the type decides where their equity is counted. Set <strong>firm</strong> (drives commission lookup) and adjust <strong>type</strong> as accounts get funded or moved live. Changing the firm refreshes commissions on existing trades. Uncheck <strong>Active</strong> to retire an account — its trades stay in the database but are hidden from the dashboard, calendar, and analytics. They can still be revealed on the <a href="/trades">trades</a> page behind a toggle.
 </div>
 
 <div class="row-sm" style="margin-bottom: 8px; gap: 8px;">
