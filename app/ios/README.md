@@ -131,7 +131,8 @@ them, and the activity follows at its next update.
   `Fonts/`), `Formatting.swift`, `Markdown.swift`, `Route.swift`.
 - `TradingJournal/Model/`: `Client` (Today over the SSE stream, reads, actions), `Settings`.
 - `TradingJournal/Views/`: one file per screen; `Components.swift` holds the cards, pills, P&L
-  chips, stat strips, the heat cell and the authenticated image.
+  chips, stat strips and the heat cell, `Images.swift` the authenticated image, `MarkdownView.swift`
+  the notes, `ConnectionViews.swift` the connection line, the stored-answer banner and the reloads.
 - `TJTests/`: Swift Testing over the captured fixtures and the pure helpers. `TJScreens/`: the
   screenshot walker.
 
