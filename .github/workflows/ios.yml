@@ -25,10 +25,17 @@ jobs:
           name=$(xcrun simctl list devices available | grep -oE 'iPhone 1[0-9][^(]*' | sed 's/ *$//' | sort -V | tail -1)
           echo "sim=platform=iOS Simulator,name=$name" >> "$GITHUB_OUTPUT"
           echo "using $name"
+      # A cold simulator can take longer to launch the tests than xcodebuild waits; the run
+      # then fails without naming a test. Boot it first and wait until it is up.
+      - name: Boot the simulator
+        timeout-minutes: 10
+        run: |
+          sim='${{ steps.sim.outputs.sim }}'
+          xcrun simctl bootstatus "${sim##*name=}" -b
       - name: Unit tests
         run: make ios-test IOS_SIM='${{ steps.sim.outputs.sim }}'
       - name: Test summary
         if: always()
         run: |
           r=$(ls -dt app/ios/build/DerivedData/Logs/Test/*.xcresult 2>/dev/null | head -1)
-          [ -n "$r" ] && xcrun xcresulttool get test-results summary --path "$r" >> "$GITHUB_STEP_SUMMARY" || true
+          [ -n "$r" ] && xcrun xcresulttool get test-results summary --path "$r" | tee -a "$GITHUB_STEP_SUMMARY" || true
