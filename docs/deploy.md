@@ -93,17 +93,31 @@ newest daily archives plus one per month. Before any schema migration runs the s
 writes `backups/pre-migrate-YYYY-MM-DD-<version>.tar.gz` (the three newest are kept), so a
 release can be rolled back to the exact pre-upgrade state.
 
-Restore:
+Restore, with the server stopped:
 
-1. Stop the server or the container.
-2. Unpack the archive: `mkdir restore && tar xzf backups/backup-YYYY-MM-DD.tar.gz -C restore`.
-3. Check the snapshot: `sqlite3 restore/trading.db "PRAGMA integrity_check"` must print `ok`.
-4. Move the live files aside and put the snapshot in place: `trading.db` (delete any stale
-   `trading.db-wal` and `trading.db-shm` next to it), `data/attachments/`, and `config.yaml` if
-   you need the old one.
-5. Start the server. It applies any migrations newer than the snapshot; a binary older than the
-   snapshot's schema refuses to start with "database schema is ahead of this binary", so roll the
-   binary forward instead.
+```sh
+trading-journal restore -check backups/backup-YYYY-MM-DD.tar.gz   # only verify; the server may run
+trading-journal restore backups/backup-YYYY-MM-DD.tar.gz          # add -config PATH if yours is elsewhere
+```
+
+It unpacks the archive next to the database, checks that the snapshot is intact and that this
+build can run it, and then swaps the database and `attachments/`. It refuses while the server
+runs. The files from before move to `data/before-restore-<time>/`; delete that folder once all is
+well, or move its contents back to undo. Files missing under `imports/processed/` and
+`imports/failed/` are added, existing ones stay. Your `config.yaml` is never replaced: when the
+archive holds a different one it is saved in the same folder, because stored broker and AI keys
+open only with the `encryption_key` they were made with. At the next start the server applies any
+migrations newer than the snapshot. A snapshot from a newer build is refused, so roll the binary
+forward instead.
+
+With Docker, stop the container and run the image once with the archive mounted:
+
+```sh
+docker compose stop trading-journal
+docker compose run --rm -v "$PWD/backups:/restore:ro" trading-journal \
+  restore -config /etc/trading-journal/config.yaml /restore/backup-YYYY-MM-DD.tar.gz
+docker compose up -d trading-journal
+```
 
 The raw MotiveWave e-mail archive (`data/mw-raw/`) is not part of the backup; it is an audit
 trail the CSV imports make redundant.

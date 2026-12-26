@@ -56,19 +56,8 @@ func RunMigrations(conn *sql.DB, vars MigrationVars) error {
 	if err != nil {
 		return err
 	}
-	// Refuse to run an older binary against a newer database. A version in
-	// schema_migrations that this build does not ship means a later build
-	// already changed the schema; old code on that schema fails in
-	// confusing ways later (missing columns, wrong semantics) instead of
-	// here, where the operator can still roll the binary forward.
-	known := map[string]bool{}
-	for _, path := range files {
-		known[versionFromFilename(path)] = true
-	}
-	for v := range applied {
-		if !known[v] {
-			return fmt.Errorf("database schema is ahead of this binary: migration %s is applied but not shipped by this build; refusing to start (running an older build against a newer database?)", v)
-		}
+	if err := checkNotAhead(files, applied); err != nil {
+		return err
 	}
 
 	for _, path := range files {
@@ -123,6 +112,38 @@ func loadAppliedVersions(conn *sql.DB) (map[string]bool, error) {
 		out[v] = true
 	}
 	return out, rows.Err()
+}
+
+// checkNotAhead refuses to run an older binary against a newer database. A
+// version in schema_migrations that this build does not ship means a later
+// build already changed the schema; old code on that schema fails in
+// confusing ways later (missing columns, wrong semantics) instead of here,
+// where the operator can still roll the binary forward.
+func checkNotAhead(files []string, applied map[string]bool) error {
+	known := map[string]bool{}
+	for _, path := range files {
+		known[versionFromFilename(path)] = true
+	}
+	for v := range applied {
+		if !known[v] {
+			return fmt.Errorf("database schema is ahead of this binary: migration %s is applied but not shipped by this build; refusing to start (running an older build against a newer database?)", v)
+		}
+	}
+	return nil
+}
+
+// CheckSchema reports whether this build can run conn's database: it is a
+// journal database, and no newer build has changed its schema.
+func CheckSchema(conn *sql.DB) error {
+	files, err := fs.Glob(migrationsFS, "migrations/*.sql")
+	if err != nil {
+		return fmt.Errorf("glob migrations: %w", err)
+	}
+	applied, err := loadAppliedVersions(conn)
+	if err != nil {
+		return fmt.Errorf("not a journal database: %w", err)
+	}
+	return checkNotAhead(files, applied)
 }
 
 // PendingMigrations lists the embedded migration versions not yet applied to
