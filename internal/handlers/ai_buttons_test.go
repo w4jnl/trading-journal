@@ -311,13 +311,17 @@ func TestDayRunLocksOnlyItsNotes(t *testing.T) {
 
 	serve(ctx, mux, http.MethodPost, "/ai/day/2026-10-09")
 	// prepare_day and the hold happen before the first review, which the
-	// gate keeps waiting.
-	deadline := time.Now().Add(5 * time.Second)
-	for !h.AIReviews.TradePending(12) && time.Now().Before(deadline) {
+	// gate keeps waiting. The run holds its notes one after another, the day
+	// note last, so that one says all are held.
+	var dayID, groupID, tradeID int64
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		_ = h.DB.QueryRow(`SELECT id FROM journal_entries WHERE scope = 'day'`).Scan(&dayID)
+		if dayID != 0 && h.AIReviews.EntryPending(dayID) {
+			break
+		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	var dayID, groupID, tradeID int64
-	_ = h.DB.QueryRow(`SELECT id FROM journal_entries WHERE scope = 'day'`).Scan(&dayID)
 	_ = h.DB.QueryRow(`SELECT id FROM journal_entries WHERE scope = 'group'`).Scan(&groupID)
 	_ = h.DB.QueryRow(`SELECT id FROM journal_entries WHERE trade_id = 12`).Scan(&tradeID)
 	for name, id := range map[string]int64{"day": dayID, "set group": groupID, "trade 12": tradeID} {
