@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"sync"
 	"time"
 
 	"github.com/emersion/go-sasl"
@@ -45,6 +46,9 @@ type Server struct {
 	// replayed, when set, runs once the boot replay has finished (or been
 	// skipped). Tests use it to wait for the sweep instead of sleeping.
 	replayed func()
+
+	stateMu sync.Mutex
+	state   State
 }
 
 func (s *Server) logger() *slog.Logger {
@@ -59,6 +63,16 @@ func (s *Server) logger() *slog.Logger {
 // from it before accepting mail, so restarts never re-capture a message that
 // is already on disk.
 func (s *Server) Run(ctx context.Context) error {
+	err := s.run(ctx)
+	st := State{}
+	if err != nil {
+		st.Err = err.Error()
+	}
+	s.setState(st)
+	return err
+}
+
+func (s *Server) run(ctx context.Context) error {
 	arch, err := newArchive(s.Cfg.ArchiveDir)
 	if err != nil {
 		return fmt.Errorf("mwmail: archive: %w", err)
@@ -124,6 +138,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
+	s.setState(State{Listening: true})
 
 	s.logger().Info("mw email capture listening",
 		"addr", s.Cfg.ListenAddr, "tls_mode", s.Cfg.TLSMode,

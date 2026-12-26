@@ -54,6 +54,7 @@ entry today". No server-side search.
       { kind: 'Admin', label: 'Reconcile trades', href: '/admin/transactions?view=trades' },
       { kind: 'Admin', label: 'Users',      href: '/admin/users' },
       { kind: 'Admin', label: 'Market data', href: '/admin/market-data' },
+      { kind: 'Admin', label: 'Status', href: '/admin/status' },
 {{end}}      { kind: 'Action', label: 'New journal entry for today', action: function () { window.location.href = '/journal/' + today(); } },
       { kind: 'Action', label: 'Apply daily review template', action: function () { window.location.href = '/journal/' + today() + '?template=daily'; } },
       { kind: 'Action', label: 'Trades this week', action: function () {

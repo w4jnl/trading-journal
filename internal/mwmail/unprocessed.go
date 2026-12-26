@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -44,21 +43,9 @@ var unattributedActions = map[string]bool{
 // A missing archive dir or journal simply yields nil - the feature may be
 // disabled or nothing captured yet.
 func UnprocessedFills(archiveDir string) ([]UnprocessedFill, error) {
-	raw, err := os.ReadFile(filepath.Join(archiveDir, replayJournalName))
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
+	last, err := lastOutcomes(archiveDir)
 	if err != nil {
 		return nil, err
-	}
-	// LAST outcome per hash wins: a retry appends its new result, so a
-	// capture that has since been ingested must stop being flagged.
-	last := map[string]string{}
-	for _, line := range strings.Split(string(raw), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) >= 2 && len(fields[0]) == 12 {
-			last[fields[0]] = fields[1]
-		}
 	}
 	flagged := map[string]string{} // hash -> action
 	for hash, action := range last {

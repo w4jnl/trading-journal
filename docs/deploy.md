@@ -108,6 +108,17 @@ Restore:
 The raw MotiveWave e-mail archive (`data/mw-raw/`) is not part of the backup; it is an audit
 trail the CSV imports make redundant.
 
+## Is it all running?
+
+`/admin/status` (admins only) has one line per background job: the daily backup, the MotiveWave
+fill mails, each TopstepX and IBKR connection, file imports and AI jobs. Anything that needs a
+look counts in the badge next to Status in the sidebar, which every page of an admin shows: a
+backup that failed or is more than 36 hours old, a mail listener that stopped, a fill mail that
+could not be read or booked, a broker that refuses the sign-in, an IBKR gateway that wants a
+login, a CSV left in the inbox. A single failed mail or import counts for seven days; importing
+the MotiveWave export clears the unreadable mails before it. `GET /healthz` only says that the
+server answers and can read its database.
+
 ## Housekeeping
 
 `sync_log_retention_days` prunes the sync history the API polls write (rows that added fills or

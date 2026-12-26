@@ -198,7 +198,9 @@ func (a *app) startBackground(ctx context.Context) {
 		a.h.MWFillDomain = a.cfg.MWEmail.AddressDomain   // per-user fill addresses on /settings
 		a.importer.MWStrictAddresses = a.cfg.MWEmail.StrictAddresses
 		mwSrv := &mwmail.Server{Cfg: a.cfg.MWEmail}
+		a.h.MWEmailState = mwSrv.State
 		if a.cfg.MWEmail.IngestEnabled() {
+			a.h.MWIngest = true
 			mwSrv.Ingest = mwmail.ImporterIngest(a.importer)
 		}
 		go func() {

@@ -1,0 +1,30 @@
+{{define "title"}}Status — Trading Journal{{end}}
+
+{{define "content"}}
+{{template "back_button" .}}
+<h1>Status</h1>
+<p class="muted" style="margin-bottom: 16px; font-size: 13px;">
+  {{if .StatusProblems}}<strong>{{.StatusProblems}} thing{{if ne .StatusProblems 1}}s{{end}} to look at.</strong>{{else}}Everything that is switched on is working.{{end}}
+  A mail or an import that failed stays listed for seven days.
+</p>
+
+<div class="card">
+  <ul class="status-list">
+    {{range .Rows}}
+    <li class="status-row">
+      <span class="status-row__name">{{.Name}}</span>
+      <span><span class="pill {{if eq .State "ok"}}success{{else if eq .State "warn"}}warn{{end}}">{{.Label}}</span></span>
+      <div>
+        {{.Text}}{{if not .At.IsZero}} <span class="muted">{{ltime .At "datetime"}}</span>{{end}}
+        {{if .Details}}
+        <ul class="status-row__detail">
+          {{range .Details}}<li>{{if not .At.IsZero}}{{ltime .At "datetime"}} · {{end}}{{.Text}}</li>{{end}}
+        </ul>
+        {{end}}
+        {{if .Link}}<a href="{{.Link}}">{{.LinkTo}}</a>{{end}}
+      </div>
+    </li>
+    {{end}}
+  </ul>
+</div>
+{{end}}

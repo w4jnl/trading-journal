@@ -248,6 +248,7 @@ func (h *Handlers) registerAdmin(mux *http.ServeMux) {
 	mux.Handle("POST /admin/transactions", admin(h.AdminTransactionCreate))
 	mux.Handle("POST /admin/transactions/save", admin(h.AdminTransactionsBulkSave))
 	mux.Handle("POST /admin/transactions/trades/save", admin(h.AdminTransactionsTradesSave))
+	mux.Handle("GET /admin/status", admin(h.AdminStatusPage))
 	mux.Handle("GET /admin/market-data", admin(h.AdminMarketDataPage))
 	mux.Handle("POST /admin/market-data/backfill", admin(h.AdminMarketDataBackfill))
 	// Bulk re-read of gamma-context blocks after the engine repairs or
