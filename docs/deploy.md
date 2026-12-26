@@ -36,7 +36,7 @@ has the manual multi-arch build.
 ## Binary
 
 ```sh
-go build -o trading-journal ./cmd/server      # Go 1.26 or newer, no cgo
+go build -o trading-journal ./cmd/server      # Go 1.27 or newer, no cgo
 cp config.example.yaml config.yaml
 ./trading-journal -config config.yaml
 ```
