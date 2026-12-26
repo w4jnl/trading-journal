@@ -3,11 +3,12 @@
 The server and the phone app share one version: a release tag names the server, and the app
 built against it carries the same marketing version.
 
-## Unreleased
+## 2.31.1, 2026-12-26
 
 ### Server
 
 - Starting the server no longer creates an account from an old MotiveWave fill mail that was never booked. One such mail could bring back an account you had deleted, with a position that never closes. The fill now waits in the "without a matching account" card on Accounts, where Create as mine books it. A mail that has just arrived still creates its account.
+- A fill mail that arrives in the moment the server starts is processed once. It could be taken for a left-over one as well and go through twice.
 
 ## 2.31.0, 2026-12-25
 
