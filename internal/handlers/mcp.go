@@ -49,6 +49,13 @@ func (h *Handlers) MCPHandler() http.Handler {
 	h.registerMCPMethod(s)
 	return mcpserver.NewStreamableHTTPServer(s,
 		mcpserver.WithStateLess(true),
+		// The library's own request bound is 4 MiB; a strategy's images need
+		// what cmd/server already allows.
+		mcpserver.WithMaxRequestBodyBytes(MCPMaxBody),
+		// It also refuses a public Host name on a loopback connection, which
+		// is what a proxy or tunnel on this machine sends. Its guard is for
+		// servers that ask for no key; every request here needs one.
+		mcpserver.WithDisableLocalhostProtection(true),
 		mcpserver.WithHTTPContextFunc(func(ctx context.Context, r *http.Request) context.Context {
 			return r.Context() // already carries auth.User from APIKeyAuth.Middleware
 		}),
