@@ -34,6 +34,10 @@ type Result struct {
 	// without year or zone ("Jul-27 09:04:52 AM"); both come from the Date
 	// header. Zero when underivable.
 	ExecTime time.Time
+
+	// Replayed marks a message the boot replay offers, not one just delivered.
+	// Parse never sets it.
+	Replayed bool
 }
 
 // IngestReady reports whether the message carries everything the provisional

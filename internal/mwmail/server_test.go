@@ -279,6 +279,9 @@ func TestIngestHook(t *testing.T) {
 	if r.OrderID != "172416726" || r.Account != "LFE050-EXAMPLE1-TEST018" || r.Qty != 3 {
 		t.Errorf("hook got %+v", r)
 	}
+	if r.Replayed {
+		t.Error("a mail that has just arrived is marked as replayed")
+	}
 	mu.Unlock()
 
 	// Live ingest journals the message: a restart over the same archive dir
@@ -356,6 +359,9 @@ func TestArchiveReplay(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			qtys = append(qtys, res.Qty)
+			if !res.Replayed {
+				t.Errorf("order %s replayed without the Replayed mark", res.OrderID)
+			}
 			return "inserted", nil
 		},
 	}
