@@ -198,8 +198,8 @@ surface:
 | `PUT`  | `/api/v1/devices/{token}/prefs` | Replace a phone's notification settings (device key) |
 | `PUT`  | `/api/v1/devices/{token}/activity` | Report the push-to-start token and running Live Activities (device key) |
 | `DELETE` | `/api/v1/devices/{token}` | Forget a phone (device key) |
-| `POST` | `/api/v1/nudges/seen` | Mark several nudges seen |
-| `POST` | `/api/v1/nudges/{id}/seen` | Mark a nudge seen |
+| `POST` | `/api/v1/nudges/seen` | Mark several nudges seen (device key) |
+| `POST` | `/api/v1/nudges/{id}/seen` | Mark a nudge seen (device key) |
 | `PUT`  | `/api/v1/settings` | Change the user's switches (device key) |
 | `GET`  | `/api/v1/stats/daily` | Daily P&L + trade stats with range totals |
 | `GET`  | `/api/v1/analytics/summary` | The analytics page for a range as one object (totals, R, drawdown, streaks, breakdowns) |
@@ -1352,7 +1352,8 @@ day's nudges newest first:
 server so both clients agree. `POST /api/v1/nudges/{id}/seen` marks one
 acknowledged (`{"id": 912, "seen": true}`; `false` when it was seen
 before or is not yours); `POST /api/v1/nudges/seen` with `{"ids": [...]}`
-marks several. `deliveredAt` is set when a web page took the nudge (that
+marks several. Both need a device key: a nudge is the trader's to
+acknowledge, not a script's. `deliveredAt` is set when a web page took the nudge (that
 also counts as seen); `seenAt` when the trader acknowledged it anywhere.
 
 ### Levels (the day map)

@@ -744,6 +744,12 @@
   <form method="post" action="/settings/api-keys" class="row-sm" style="margin: 10px 0; gap: 8px; flex-wrap: wrap;">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <input type="text" name="name" placeholder="Key name (e.g. agent)" maxlength="64" style="flex: 1; max-width: 280px;">
+    <select name="expires" aria-label="When the key expires">
+      <option value="never">Never expires</option>
+      <option value="30">Expires in 30 days</option>
+      <option value="90">Expires in 90 days</option>
+      <option value="365">Expires in a year</option>
+    </select>
     <button type="submit" class="btn btn--primary btn--sm">Generate key</button>
   </form>
 
@@ -751,7 +757,7 @@
   <div class="table-scroll mt-8">
     <table>
       <thead>
-        <tr><th scope="col">Name</th><th scope="col">Prefix</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+        <tr><th scope="col">Name</th><th scope="col">Prefix</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col">Expires</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
       </thead>
       <tbody>
       {{range .Keys}}
@@ -760,7 +766,8 @@
           <td><code>{{.KeyPrefix}}...</code></td>
           <td class="num muted">{{ltime .CreatedAt "datetime"}}</td>
           <td class="num muted">{{if .LastUsedAt}}{{ltimep .LastUsedAt "datetime"}}{{else}}never{{end}}</td>
-          <td>{{if .RevokedAt}}<span class="pill">revoked</span>{{else}}<span class="pill dir-long">active</span>{{end}}</td>
+          <td class="num muted">{{if .ExpiresAt}}{{ltimep .ExpiresAt "date"}}{{else}}never{{end}}</td>
+          <td>{{if .RevokedAt}}<span class="pill">revoked</span>{{else if past .ExpiresAt}}<span class="pill">expired</span>{{else}}<span class="pill dir-long">active</span>{{end}}</td>
           <td class="tar">
             {{if .RevokedAt}}
             <form method="post" action="/settings/api-keys/{{.ID}}/delete" style="display: inline;"

@@ -340,13 +340,24 @@ func (h *Handlers) APIKeyCreate(w http.ResponseWriter, r *http.Request) {
 	if len(name) > 64 {
 		name = name[:64]
 	}
+	var expires *time.Time
+	switch v := r.PostFormValue("expires"); v {
+	case "", "never":
+	case "30", "90", "365":
+		days, _ := strconv.Atoi(v)
+		t := time.Now().UTC().AddDate(0, 0, days).Truncate(time.Second)
+		expires = &t
+	default:
+		http.Error(w, "bad expiry", http.StatusBadRequest)
+		return
+	}
 	full, prefix, sha, err := auth.GenerateAPIKey()
 	if err != nil {
 		h.serverError(w, fmt.Errorf("generate api key: %w", err))
 		return
 	}
 	if _, err := h.Queries.CreateAPIKey(ctx, models.CreateAPIKeyParams{
-		UserID: userID(ctx), Name: name, KeyPrefix: prefix, KeySha256: sha, Kind: string(auth.KeyKindAgent),
+		UserID: userID(ctx), Name: name, KeyPrefix: prefix, KeySha256: sha, Kind: string(auth.KeyKindAgent), ExpiresAt: expires,
 	}); err != nil {
 		h.serverError(w, fmt.Errorf("create api key: %w", err))
 		return

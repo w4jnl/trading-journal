@@ -96,6 +96,9 @@ func (a *APIKeyAuth) authenticate(r *http.Request, tok string) (*User, APIKeyInf
 	if row.IsActive == 0 {
 		return nil, APIKeyInfo{}, "account disabled"
 	}
+	if row.KeyExpiresAt != nil && !time.Now().Before(*row.KeyExpiresAt) {
+		return nil, APIKeyInfo{}, "API key expired"
+	}
 	info := APIKeyInfo{ID: row.KeyID, Name: row.KeyName, Kind: normalizeKeyKind(row.KeyKind), CreatedAt: row.KeyCreatedAt}
 	u := &User{
 		ID:          row.UserID,

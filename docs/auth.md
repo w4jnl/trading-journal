@@ -108,6 +108,7 @@ and Caddy `forward_auth` work the same way.
 Per-user API keys (`tj_…`) are made under Settings and sent as `Authorization: Bearer`. An
 **agent** key reads everything of its user and appends notes; a **device** key, made by pairing a
 phone (Settings > Phone app shows a code and a QR for five minutes), may also edit and delete
-journal entries, keep balance anchors, change settings and register for push. Keys are stored
-hashed and revoked from the same page. MCP clients can instead sign in through the built-in
+journal entries, keep balance anchors, mark nudges seen, change settings and register for push.
+An agent key can be given an end date (30 days, 90 days, a year) when you make it; after that it
+is refused with "API key expired". Keys are stored hashed and revoked from the same page. MCP clients can instead sign in through the built-in
 OAuth 2.1 server; see [ai.md](ai.md) and [mcp-oauth-setup.md](mcp-oauth-setup.md).

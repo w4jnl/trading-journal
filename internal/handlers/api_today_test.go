@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/w4jnl/trading-journal/internal/auth"
 	"github.com/w4jnl/trading-journal/internal/dayplan"
 	"github.com/w4jnl/trading-journal/internal/models"
 )
@@ -97,8 +98,18 @@ func TestAPINudges(t *testing.T) {
 		t.Errorf("bad day = %d", code)
 	}
 	before := fx.h.LiveData.Version(fx.uid)
+	device := auth.WithAPIKey(fx.ctx, auth.APIKeyInfo{Kind: auth.KeyKindDevice})
+	agent := auth.WithAPIKey(fx.ctx, auth.APIKeyInfo{Kind: auth.KeyKindAgent})
+	for _, call := range []http.HandlerFunc{fx.h.APINudgeSeen, fx.h.APINudgesSeen} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/nudges/seen", strings.NewReader(`{"ids": [`+strconv.FormatInt(ids[0], 10)+`]}`)).WithContext(agent)
+		req.SetPathValue("id", strconv.FormatInt(ids[0], 10))
+		rec := httptest.NewRecorder()
+		if call(rec, req); rec.Code != http.StatusForbidden {
+			t.Errorf("agent key marks a nudge seen: %d", rec.Code)
+		}
+	}
 	seen := func(id int64) map[string]any {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/nudges/x/seen", nil).WithContext(fx.ctx)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/nudges/x/seen", nil).WithContext(device)
 		req.SetPathValue("id", strconv.FormatInt(id, 10))
 		rec := httptest.NewRecorder()
 		fx.h.APINudgeSeen(rec, req)
@@ -118,7 +129,7 @@ func TestAPINudges(t *testing.T) {
 	if fx.h.LiveData.Version(fx.uid) != before+1 {
 		t.Errorf("version moved %d times, want once", fx.h.LiveData.Version(fx.uid)-before)
 	}
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/nudges/seen", strings.NewReader(`{"ids": [`+strconv.FormatInt(ids[1], 10)+`, 999999]}`)).WithContext(fx.ctx)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/nudges/seen", strings.NewReader(`{"ids": [`+strconv.FormatInt(ids[1], 10)+`, 999999]}`)).WithContext(device)
 	rec := httptest.NewRecorder()
 	fx.h.APINudgesSeen(rec, req)
 	if !strings.Contains(rec.Body.String(), `"seen":1`) {
