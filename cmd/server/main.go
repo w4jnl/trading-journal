@@ -17,6 +17,7 @@ import (
 
 const topHelp = `Usage: trading-journal [flags]
        trading-journal users <subcommand> [args]
+       trading-journal restore [-check] <backup.tar.gz>
        trading-journal mwmail parse <file.eml>
 
 Run the server (default):
@@ -29,6 +30,11 @@ User management:
   trading-journal users -h
                  Print user-management subcommands (add, reset, delete,
                  list, activate, deactivate, promote, demote).
+
+Restore a backup (server stopped):
+  trading-journal restore <backup.tar.gz>
+                 Put its database and attachments in place; the current ones
+                 are set aside. -check only verifies the archive.
 
 MotiveWave email capture:
   trading-journal mwmail parse <file.eml>
@@ -57,6 +63,8 @@ func main() {
 		switch args[0] {
 		case "users":
 			cmd = func() error { return runUsersCommand(args[1:], cfgPath) }
+		case "restore":
+			cmd = func() error { return runRestoreCommand(args[1:], cfgPath, os.Stdout) }
 		case "healthcheck":
 			cmd = func() error { return runHealthcheck(cfgPath) }
 		case "mwmail":
