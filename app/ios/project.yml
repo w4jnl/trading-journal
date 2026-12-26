@@ -4,7 +4,7 @@
 # (pushes, time-sensitive alerts, the App Group and the keychain group the extensions share; a
 # free Apple ID's personal team cannot sign that: leave it empty there). Shared/ is compiled
 # into the app and its extensions: TJNotificationService puts the trade's chart on a push,
-# TJNotificationContent is the expanded card with the live numbers and Seen in place, TJWidgets
+# TJNotificationContent is the expanded card with the live numbers, TJWidgets
 # is the Session Live Activity and the Today widgets (TJ_WIDGET_ENTITLEMENTS: the App Group).
 name: TradingJournal
 options:
@@ -24,7 +24,7 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     # The server's version scheme: the app ships with the release it was built against.
-    MARKETING_VERSION: "2.30.1"
+    MARKETING_VERSION: "2.31.1"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: $(TJ_TEAM_ID)
@@ -97,7 +97,7 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
-  TJNotificationContent: # the expanded card with the live numbers and Seen in place
+  TJNotificationContent: # the expanded card with the live numbers
     type: app-extension
     platform: iOS
     sources:
@@ -126,7 +126,6 @@ targets:
             UNNotificationExtensionCategory: [TJ_NUDGE, TJ_POSITION, TJ_TRADE]
             UNNotificationExtensionInitialContentSizeRatio: 0.5
             UNNotificationExtensionDefaultContentHidden: true
-            UNNotificationExtensionUserInteractionEnabled: true
   TJWidgets: # the Session Live Activity (Dynamic Island, Lock Screen) and the Today widgets
     type: app-extension
     platform: iOS

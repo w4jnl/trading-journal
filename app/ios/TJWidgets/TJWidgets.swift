@@ -117,13 +117,13 @@ struct TodayWidgetView: View {
                 switch family {
                 case .accessoryCircular: circular(t)
                 case .accessoryRectangular: rectangular(t)
-                case .accessoryInline: Text("Journal \(Formatting.moneyShort(t.total))\(behind ? " · \(t.weekday)" : "")").amount()
+                case .accessoryInline: Text("Trade Log \(Formatting.moneyShort(t.total))\(behind ? " · \(t.weekday)" : "")").amount()
                 case .systemMedium: medium(t)
                 default: small(t)
                 }
             } else {
                 switch family {
-                case .accessoryInline: Text("Journal: open the app")
+                case .accessoryInline: Text("Trade Log: open the app")
                 case .accessoryCircular: Image(systemName: "chart.line.uptrend.xyaxis")
                 default: Text("Open the app once to fill this.").font(Brand.text(12)).foregroundStyle(Brand.dark.fgMuted)
                 }
@@ -155,13 +155,13 @@ struct TodayWidgetView: View {
     private func small(_ t: TodayCache) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(title(t)).font(Brand.text(10, weight: .medium)).tracking(0.6).foregroundStyle(Brand.dark.fgMuted)
+                Text(title(t)).font(Brand.text(11, weight: .medium)).tracking(0.6).foregroundStyle(Brand.dark.fgMuted)
                 Spacer()
-                if t.unseen > 0 { Text("⚠ \(t.unseen)").font(Brand.mono(10, bold: true)).foregroundStyle(Brand.dark.warn) }
+                if t.unseen > 0 { Text("⚠ \(t.unseen)").font(Brand.fixedMono(11, bold: true)).foregroundStyle(Brand.dark.warn) }
             }
-            Text(Formatting.money(t.net)).font(Brand.mono(26, bold: true)).foregroundStyle(SessionStyle.pnl(t.net)).minimumScaleFactor(0.6).lineLimit(1).amount()
+            Text(Formatting.money(t.net)).font(Brand.fixedMono(26, bold: true)).foregroundStyle(SessionStyle.pnl(t.net)).minimumScaleFactor(0.6).lineLimit(1).amount()
             if t.openCount > 0 {
-                Text("open \(Formatting.money(t.unrealized))\(t.stale ? " ·" : "")").font(Brand.mono(11)).foregroundStyle(SessionStyle.pnl(t.unrealized)).amount()
+                Text("open \(Formatting.money(t.unrealized))\(t.stale ? " ·" : "")").font(Brand.fixedMono(11)).foregroundStyle(SessionStyle.pnl(t.unrealized)).amount()
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
@@ -170,22 +170,22 @@ struct TodayWidgetView: View {
                 stat("L", "\(t.losses)")
                 Spacer()
             }
-            Text("as of \(Formatting.clock(t.asOf, tz: t.timeZone))").font(Brand.text(9)).foregroundStyle(Brand.dark.fgMuted)
+            Text("as of \(Formatting.clock(t.asOf, tz: t.timeZone))").font(Brand.text(11)).foregroundStyle(Brand.dark.fgMuted)
         }
     }
 
     private func medium(_ t: TodayCache) -> some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title(t)).font(Brand.text(10, weight: .medium)).tracking(0.6).foregroundStyle(Brand.dark.fgMuted)
-                Text(Formatting.money(t.net)).font(Brand.mono(24, bold: true)).foregroundStyle(SessionStyle.pnl(t.net)).minimumScaleFactor(0.6).lineLimit(1).amount()
+                Text(title(t)).font(Brand.text(11, weight: .medium)).tracking(0.6).foregroundStyle(Brand.dark.fgMuted)
+                Text(Formatting.money(t.net)).font(Brand.fixedMono(24, bold: true)).foregroundStyle(SessionStyle.pnl(t.net)).minimumScaleFactor(0.6).lineLimit(1).amount()
                 Text("\(t.trades) trades · \(t.openCount) open").font(Brand.text(11)).foregroundStyle(Brand.dark.fgMuted)
                 Spacer(minLength: 0)
-                Text("WEEK").font(Brand.text(10, weight: .medium)).tracking(0.6).foregroundStyle(Brand.dark.fgMuted)
-                Text(Formatting.money(t.weekNet + t.net)).font(Brand.mono(16, bold: true)).foregroundStyle(SessionStyle.pnl(t.weekNet + t.net)).amount()
+                Text("WEEK").font(Brand.text(11, weight: .medium)).tracking(0.6).foregroundStyle(Brand.dark.fgMuted)
+                Text(Formatting.money(t.weekNet + t.net)).font(Brand.fixedMono(16, bold: true)).foregroundStyle(SessionStyle.pnl(t.weekNet + t.net)).amount()
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text("LAST DAYS").font(Brand.text(10, weight: .medium)).tracking(0.6).foregroundStyle(Brand.dark.fgMuted)
+                Text("LAST DAYS").font(Brand.text(11, weight: .medium)).tracking(0.6).foregroundStyle(Brand.dark.fgMuted)
                 let scale = t.days.map { abs($0.net) }.max() ?? 0
                 HStack(spacing: 3) {
                     ForEach(t.days.suffix(10)) { d in
@@ -195,13 +195,13 @@ struct TodayWidgetView: View {
                     }
                 }
                 if let best = t.days.max(by: { $0.net < $1.net }), let worst = t.days.min(by: { $0.net < $1.net }) {
-                    Text("best \(Formatting.moneyShort(best.net)) · worst \(Formatting.moneyShort(worst.net))").font(Brand.mono(10)).foregroundStyle(Brand.dark.fgMuted).amount()
+                    Text("best \(Formatting.moneyShort(best.net)) · worst \(Formatting.moneyShort(worst.net))").font(Brand.fixedMono(11)).foregroundStyle(Brand.dark.fgMuted).amount()
                 }
                 Spacer(minLength: 0)
                 if t.hasPlan {
-                    Text("plan \(t.tradesUsed)\(t.maxTrades > 0 ? " of \(t.maxTrades)" : "") trades\(t.maxLoss > 0 ? " · \(Formatting.moneyShort(-t.lossUsed)) of \(Formatting.moneyShort(-t.maxLoss))" : "")").font(Brand.text(10)).foregroundStyle(Brand.dark.fgMuted).amount()
+                    Text("plan \(t.tradesUsed)\(t.maxTrades > 0 ? " of \(t.maxTrades)" : "") trades\(t.maxLoss > 0 ? " · \(Formatting.moneyShort(-t.lossUsed)) of \(Formatting.moneyShort(-t.maxLoss))" : "")").font(Brand.text(11)).foregroundStyle(Brand.dark.fgMuted).amount()
                 } else {
-                    Text("no plan today").font(Brand.text(10, weight: .medium)).foregroundStyle(Brand.dark.warn)
+                    Text("no plan today").font(Brand.text(11, weight: .medium)).foregroundStyle(Brand.dark.warn)
                 }
             }
         }
@@ -214,8 +214,8 @@ struct TodayWidgetView: View {
 
     private func stat(_ label: String, _ value: String) -> some View {
         HStack(spacing: 3) {
-            Text(value).font(Brand.mono(12, bold: true)).foregroundStyle(Brand.dark.fg)
-            Text(label).font(Brand.text(10)).foregroundStyle(Brand.dark.fgMuted)
+            Text(value).font(Brand.fixedMono(12, bold: true)).foregroundStyle(Brand.dark.fg)
+            Text(label).font(Brand.text(11)).foregroundStyle(Brand.dark.fgMuted)
         }
     }
 }

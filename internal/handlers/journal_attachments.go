@@ -105,7 +105,7 @@ func (h *Handlers) storeAttachmentUpload(w http.ResponseWriter, r *http.Request)
 	if entryIDStr != "" {
 		if v, err := strconv.ParseInt(entryIDStr, 10, 64); err == nil && v > 0 {
 			// Client-supplied: keep it only when the entry is the caller's.
-			if _, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: v, UserID: userIDPtr(ctx)}); err == nil {
+			if _, err := h.rq().GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: v, UserID: userIDPtr(ctx)}); err == nil {
 				entryID = v
 			}
 		}
@@ -186,7 +186,7 @@ func (h *Handlers) serveAttachmentBytes(w http.ResponseWriter, r *http.Request, 
 		filePath string
 		mt       string
 	)
-	row := h.DB.QueryRowContext(r.Context(),
+	row := h.rdb().QueryRowContext(r.Context(),
 		`SELECT a.file_path, a.mime FROM journal_attachments a WHERE a.id = ? AND a.user_id = ?`,
 		id, uid)
 	if err := row.Scan(&filePath, &mt); err != nil {
@@ -272,7 +272,7 @@ func (h *Handlers) JournalRecentList(w http.ResponseWriter, r *http.Request) {
 			excludeID = n
 		}
 	}
-	rows, err := h.Queries.ListRecentJournalEntriesForEditor(r.Context(), models.ListRecentJournalEntriesForEditorParams{
+	rows, err := h.rq().ListRecentJournalEntriesForEditor(r.Context(), models.ListRecentJournalEntriesForEditorParams{
 		Scope:  scope,
 		ID:     excludeID,
 		UserID: userIDPtr(r.Context()),
@@ -330,7 +330,7 @@ func (h *Handlers) JournalTemplatesList(w http.ResponseWriter, r *http.Request) 
 		args = append(args, scope)
 	}
 	q += ` ORDER BY builtin DESC, name`
-	rows, err := h.DB.QueryContext(r.Context(), q, args...)
+	rows, err := h.rdb().QueryContext(r.Context(), q, args...)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list templates: %w", err))
 		return

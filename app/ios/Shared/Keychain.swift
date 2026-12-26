@@ -35,4 +35,11 @@ enum Keychain {
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(add as CFDictionary, nil)
     }
+
+    /// "Hide amounts until unlocked", mirrored here for the two notification extensions: they are
+    /// signed with the keychain group only and cannot read the App Group's copy.
+    static var hidesAmounts: Bool {
+        get { get("hideAmounts") == "1" }
+        set { set(newValue ? "1" : "", for: "hideAmounts") }
+    }
 }

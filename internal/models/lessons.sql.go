@@ -97,18 +97,15 @@ func (q *Queries) ListLessonsBetween(ctx context.Context, arg ListLessonsBetween
 
 const listOpenLessons = `-- name: ListOpenLessons :many
 SELECT id, user_id, entry_id, day, scope, mistake_key, text, learned_at, created_at FROM lessons
-WHERE user_id = ? AND learned_at IS NULL AND day >= ?
+WHERE user_id = ? AND learned_at IS NULL
 ORDER BY day DESC, id DESC
+LIMIT 500
 `
 
-type ListOpenLessonsParams struct {
-	UserID int64  `json:"user_id"`
-	Day    string `json:"day"`
-}
-
-// Lessons not marked learned, from day on, newest first.
-func (q *Queries) ListOpenLessons(ctx context.Context, arg ListOpenLessonsParams) ([]Lesson, error) {
-	rows, err := q.db.QueryContext(ctx, listOpenLessons, arg.UserID, arg.Day)
+// Lessons not marked learned, newest first. No age limit: only the trader
+// closes a lesson. The cap bounds what one page can hold.
+func (q *Queries) ListOpenLessons(ctx context.Context, userID int64) ([]Lesson, error) {
+	rows, err := q.db.QueryContext(ctx, listOpenLessons, userID)
 	if err != nil {
 		return nil, err
 	}

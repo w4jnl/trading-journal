@@ -226,7 +226,7 @@
 <div class="table-scroll">
   <table>
     <thead>
-      <tr><th>Group</th><th class="tabular">Trades</th><th>W/L</th><th class="tabular">Net P&amp;L</th><th class="tabular">Best</th><th class="tabular">Worst</th></tr>
+      <tr><th scope="col">Group</th><th scope="col" class="tabular">Trades</th><th scope="col">W/L</th><th scope="col" class="tabular">Net P&amp;L</th><th scope="col" class="tabular">Best</th><th scope="col" class="tabular">Worst</th></tr>
     </thead>
     <tbody>
       {{range $buckets}}
@@ -240,7 +240,7 @@
         </td>
         <td class="tabular num">{{.Trades}}</td>
         <td><span class="pnl-pos num">{{.Wins}}</span><span class="muted">/</span><span class="pnl-neg num">{{.Losses}}</span></td>
-        <td class="tabular num {{if gt .Net 0.0}}pnl-pos{{else if lt .Net 0.0}}pnl-neg{{end}}">{{printf "%.2f" .Net}}</td>
+        <td class="tabular num {{pnlSign .Net}}">{{printf "%.2f" .Net}}</td>
         {{/* Colour follows the sign, not the column: a bucket whose worst
              trade still made money shows green. */}}
         <td class="tabular num {{pnlSign .Best}}">{{printf "%.2f" .Best}}</td>
@@ -283,7 +283,7 @@
 <div class="kpi-hero">
   <div class="card card--hero">
     <div class="label">Total P&amp;L</div>
-    <div class="num--hero {{if gt .NetPnl 0.0}}pnl-pos{{else if lt .NetPnl 0.0}}pnl-neg{{end}}">{{if ge .NetPnl 0.0}}+{{else}}−{{end}}{{printf "%.2f" (abs .NetPnl)}}</div>
+    <div class="num--hero {{pnlSign .NetPnl}}">{{if ge .NetPnl 0.0}}+{{else}}−{{end}}{{printf "%.2f" (abs .NetPnl)}}</div>
     <div class="sub">Gross <span class="num">{{printf "%.2f" .GrossPnl}}</span> · comm <span class="num">{{printf "%.2f" .Commission}}</span></div>
   </div>
   <div class="card card--hero">
@@ -413,7 +413,7 @@
   <div class="card-title">Playbook compliance <span class="muted" style="font-weight: 400; font-size: 11px;">· trades whose note carries a strategy with a checklist</span></div>
   <div class="table-scroll">
     <table>
-      <thead><tr><th>Strategy</th><th class="tabular">Trades</th><th class="tabular" title="Mean share of the checklist ticked">Rules ticked</th><th class="tabular" title="Trades with every rule ticked">All rules</th><th class="tabular">Net, all rules</th><th class="tabular">Net, rules missed</th></tr></thead>
+      <thead><tr><th scope="col">Strategy</th><th scope="col" class="tabular">Trades</th><th scope="col" class="tabular" title="Mean share of the checklist ticked">Rules ticked</th><th scope="col" class="tabular" title="Trades with every rule ticked">All rules</th><th scope="col" class="tabular">Net, all rules</th><th scope="col" class="tabular">Net, rules missed</th></tr></thead>
       <tbody>
       {{range $.Compliance}}
         <tr>
@@ -482,14 +482,14 @@
     <div class="label">Most Profitable Day</div>
     {{with $.Dash.MostProfitable}}
       <div class="value">{{.DOW}}</div>
-      <div class="sub num {{if gt .Net 0.0}}pnl-pos{{else if lt .Net 0.0}}pnl-neg{{end}}">{{printf "%.2f" .Net}}</div>
+      <div class="sub num {{pnlSign .Net}}">{{printf "%.2f" .Net}}</div>
     {{else}}<div class="value">—</div>{{end}}
   </div>
   <div class="card">
     <div class="label">Least Profitable Day</div>
     {{with $.Dash.LeastProfitable}}
       <div class="value">{{.DOW}}</div>
-      <div class="sub num {{if gt .Net 0.0}}pnl-pos{{else if lt .Net 0.0}}pnl-neg{{end}}">{{printf "%.2f" .Net}}</div>
+      <div class="sub num {{pnlSign .Net}}">{{printf "%.2f" .Net}}</div>
     {{else}}<div class="value">—</div>{{end}}
   </div>
 </div>

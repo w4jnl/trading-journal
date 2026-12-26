@@ -30,7 +30,7 @@ func (h *Handlers) TradePlanSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	trade, err := h.Queries.GetTradeByID(ctx, models.GetTradeByIDParams{ID: id, UserID: userID(ctx)})
+	trade, err := h.rq().GetTradeByID(ctx, models.GetTradeByIDParams{ID: id, UserID: userID(ctx)})
 	if err != nil {
 		http.Error(w, "trade not found", http.StatusNotFound)
 		return
@@ -60,7 +60,7 @@ func (h *Handlers) TradePlanSave(w http.ResponseWriter, r *http.Request) {
 	if stop != nil && !positions.StopProtects(trade.Direction, trade.EntryPrice, *stop) {
 		// Nothing to derive from it: a risk left over from the previous stop,
 		// or typed now, stays; it is the risk the trade was taken with.
-	} else if inst, err := h.Queries.GetInstrument(ctx, trade.SymbolRoot); err == nil {
+	} else if inst, err := h.rq().GetInstrument(ctx, trade.SymbolRoot); err == nil {
 		stopEdited := !sameFloat(stop, trade.PlannedStop)
 		riskEdited := !sameFloat(risk, trade.PlannedRisk)
 		switch {

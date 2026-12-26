@@ -6,19 +6,16 @@ struct LibraryView: View {
     @Environment(Client.self) private var client
     @State private var strategies: [Strategy] = []
     @State private var analytics: AnalyticsSummary?
-    @State private var loading = false
+    @State private var loading = true
     @State private var error: String?
     @State private var asOf: Date?
 
     var body: some View {
         List {
             if let asOf { StaleBanner(asOf).listRowBackground(Color.clear).listRowSeparator(.hidden) }
-            if let error, strategies.isEmpty {
-                Text(error).font(Brand.text(13, relativeTo: .footnote)).foregroundStyle(Brand.negText).listRowBackground(Color.clear)
-            }
-            if strategies.isEmpty, !loading, error == nil {
-                Text("No strategies yet. Write one on the web, or ask the assistant to save a setup you worked out together.")
-                    .font(Brand.text(14, relativeTo: .subheadline)).foregroundStyle(Brand.fgMuted).listRowBackground(Color.clear)
+            if strategies.isEmpty {
+                LoadState(error: error, loading: loading, empty: "No strategies yet", symbol: "books.vertical",
+                          detail: "Write one on the web, or ask the assistant to save a setup you worked out together.")
             }
             ForEach(strategies) { s in
                 NavigationLink(value: Route.strategy(s.id)) { row(s) }
@@ -32,7 +29,7 @@ struct LibraryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(fresh: true) }
         .task { if strategies.isEmpty { await load() } }
-        .onChange(of: client.version) { _, _ in Task { await load() } }
+        .reloadsOnChange { await load() }
         .reloadsWhenLive(asOf != nil) { await load() }
     }
 
@@ -40,7 +37,7 @@ struct LibraryView: View {
     private func row(_ s: Strategy) -> some View {
         let bucket = analytics?.bucket("byStrategy", s.name)
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            AdaptiveRow(alignment: .firstTextBaseline) {
                 Text(s.name).font(Brand.text(15, weight: .semibold, relativeTo: .body))
                 Spacer()
                 if let bucket, bucket.trades > 0 { PnlChip(bucket.net, size: .sm) }
@@ -48,7 +45,7 @@ struct LibraryView: View {
             if !s.snippet.isEmpty {
                 Text(s.snippet).font(Brand.text(13, relativeTo: .footnote)).foregroundStyle(Brand.fgMuted).lineLimit(2)
             }
-            HStack(spacing: 6) {
+            AdaptiveRow(spacing: 6, wraps: true) {
                 if !s.checklist.isEmpty { Pill(s.checklist.count == 1 ? "1 rule" : "\(s.checklist.count) rules", .sunken) }
                 if !s.attachments.isEmpty { Pill(s.attachments.count == 1 ? "1 image" : "\(s.attachments.count) images", .sunken) }
                 if let bucket, bucket.trades > 0 {
@@ -72,7 +69,7 @@ struct LibraryView: View {
             asOf = loaded.asOf
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = LoadState.error(error, showing: !strategies.isEmpty)
         }
         analytics = (try? await a)?.value // the numbers are a garnish: the list stands without them
     }
@@ -119,8 +116,8 @@ struct StrategyView: View {
                             Text("\(c.complete) of \(c.trades) trades ticked the whole checklist.")
                                 .font(Brand.text(13, relativeTo: .footnote)).foregroundStyle(Brand.fgMuted)
                             StatStrip(stats: [
-                                .init(label: "complete", value: Formatting.moneyShort(c.completeNet), color: Brand.pnl(c.completeNet)),
-                                .init(label: "incomplete", value: Formatting.moneyShort(c.incompleteNet), color: Brand.pnl(c.incompleteNet)),
+                                .init(label: "complete", value: Formatting.money(c.completeNet), color: Brand.pnl(c.completeNet)),
+                                .init(label: "incomplete", value: Formatting.money(c.incompleteNet), color: Brand.pnl(c.incompleteNet)),
                             ])
                         }
                     }
@@ -129,7 +126,7 @@ struct StrategyView: View {
                             CardTitle("Notes", trailing: "\(notes.count)")
                             ForEach(notes) { r in
                                 NavigationLink(value: Route.journal(r.id)) {
-                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    AdaptiveRow(alignment: .firstTextBaseline) {
                                         Text(Formatting.dayLabel(r.date, tz: client.tz)).font(Brand.mono(12)).foregroundStyle(Brand.fgMuted)
                                         Pill(r.scope == .group ? "set" : r.scope.rawValue, r.scope == .group ? .group : .sunken)
                                         Text(r.plainSnippet).font(Brand.text(13, relativeTo: .footnote)).lineLimit(1)
@@ -144,10 +141,8 @@ struct StrategyView: View {
                     }
                 }
                 .padding(16)
-            } else if let error {
-                Text(error).font(Brand.text(13, relativeTo: .footnote)).foregroundStyle(Brand.negText).padding(16)
             } else {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+                LoadState(error: error)
             }
         }
         .background(Brand.bg)
@@ -155,7 +150,7 @@ struct StrategyView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(fresh: true) }
         .task(id: id) { await load() }
-        .onChange(of: client.version) { _, _ in Task { await load() } }
+        .reloadsOnChange { await load() }
         .reloadsWhenLive(asOf != nil) { await load() }
     }
 
@@ -163,7 +158,7 @@ struct StrategyView: View {
     private func header(_ s: Strategy) -> some View {
         let bucket = analytics?.bucket("byStrategy", s.name)
         Card {
-            HStack(spacing: 6) {
+            AdaptiveRow(spacing: 6) {
                 Text(s.name).font(Brand.text(17, weight: .semibold, relativeTo: .title3))
                 if s.archivedAt != nil { Pill("archived", .retired) }
                 Spacer()
@@ -174,8 +169,8 @@ struct StrategyView: View {
             if let bucket, bucket.trades > 0 {
                 StatStrip(stats: [
                     .init(label: "trades, 90d", value: "\(bucket.trades)"),
-                    .init(label: "wins", value: "\(bucket.wins)", color: Brand.posText),
-                    .init(label: "losses", value: "\(bucket.losses)", color: Brand.negText),
+                    .wins(bucket.wins),
+                    .losses(bucket.losses),
                     .init(label: "hit rate", value: Formatting.percent(bucket.winRate)),
                 ])
             } else if analytics != nil {
@@ -199,7 +194,7 @@ struct StrategyView: View {
             if let kept = (try? await client.strategies())?.value.first(where: { $0.id == id }) {
                 strategy = kept
             } else {
-                self.error = error.localizedDescription
+                self.error = LoadState.error(error, showing: strategy != nil)
             }
         }
         analytics = (try? await a)?.value

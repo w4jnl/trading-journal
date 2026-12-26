@@ -198,49 +198,6 @@ func scanLinkedTrades(ctx context.Context, db *sql.DB, query string, args ...any
 	return out, rows.Err()
 }
 
-// summarizeGroupTrades aggregates trades linked to a single group entry.
-// Returns a zero-value GroupSummary when the entry has no linked trades.
-func summarizeGroupTrades(ctx context.Context, db *sql.DB, journalEntryID int64) (GroupSummary, error) {
-	rows, err := db.QueryContext(ctx, `
-		SELECT t.gross_pnl, t.commission, t.net_pnl, t.exit_time
-		FROM journal_entry_trades jet
-		JOIN trades t ON t.id = jet.trade_id
-		WHERE jet.journal_entry_id = ?
-	`, journalEntryID)
-	if err != nil {
-		return GroupSummary{}, fmt.Errorf("summarize group: %w", err)
-	}
-	defer rows.Close()
-	var s GroupSummary
-	for rows.Next() {
-		var gross, comm, net *float64
-		var exit sql.NullTime
-		if err := rows.Scan(&gross, &comm, &net, &exit); err != nil {
-			return GroupSummary{}, err
-		}
-		s.N++
-		if gross != nil {
-			s.Gross += *gross
-		}
-		if comm != nil {
-			s.Commission += *comm
-		}
-		if net != nil {
-			s.Net += *net
-			switch {
-			case *net > 0:
-				s.Wins++
-			case *net < 0:
-				s.Losses++
-			}
-		}
-		if exit.Valid && exit.Time.After(s.LastExit) {
-			s.LastExit = exit.Time
-		}
-	}
-	return s, rows.Err()
-}
-
 // loadGroupSummaries batches summaries for many group entries. Returns a map
 // keyed by journal_entry_id; entries with no linked trades are absent (the
 // template can fall back to a zero-value default via map lookup).
@@ -373,7 +330,7 @@ func (h *Handlers) GroupJournalPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var entry models.JournalEntry
-	row := h.DB.QueryRowContext(ctx, `
+	row := h.rdb().QueryRowContext(ctx, `
 		SELECT id, trade_id, account_id, entry_date, body, mood, tag, scope, created_at, updated_at, strategy_id
 		FROM journal_entries WHERE id = ? AND scope = 'group' AND user_id = ?
 	`, id, userID(ctx))
@@ -411,7 +368,7 @@ func (h *Handlers) GroupJournalPage(w http.ResponseWriter, r *http.Request) {
 		tag = *entry.Tag
 	}
 
-	strategies, err := h.Queries.ListStrategies(ctx, userID(ctx))
+	strategies, err := h.rq().ListStrategies(ctx, userID(ctx))
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list strategies: %w", err))
 		return

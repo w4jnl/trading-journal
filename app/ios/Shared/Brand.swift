@@ -82,12 +82,39 @@ enum Brand {
         return .system(size: size, weight: weight)
     }
 
-    /// JetBrains Mono for numbers; fixed size, tabular digits.
-    static func mono(_ size: CGFloat, bold: Bool = false) -> Font {
+    /// JetBrains Mono for numbers, tabular digits, at a Dynamic Type size: it grows with the text
+    /// style nearest to its size, as the label beside it does.
+    static func mono(_ size: CGFloat, bold: Bool = false, relativeTo style: Font.TextStyle? = nil) -> Font {
         _ = fontsRegistered
-        let name = bold ? "JetBrainsMono-Bold" : "JetBrainsMono-Regular"
+        let name = monoName(bold)
+        if UIFont(name: name, size: size) != nil { return .custom(name, size: size, relativeTo: style ?? textStyle(near: size)).monospacedDigit() }
+        return fixedMono(size, bold: bold)
+    }
+
+    /// The same at a fixed size, for the faces with no room to grow: the widgets, the Live
+    /// Activity and the calendar's cells.
+    static func fixedMono(_ size: CGFloat, bold: Bool = false) -> Font {
+        _ = fontsRegistered
+        let name = monoName(bold)
         if UIFont(name: name, size: size) != nil { return .custom(name, fixedSize: size).monospacedDigit() }
         return .system(size: size, weight: bold ? .bold : .regular, design: .monospaced).monospacedDigit()
+    }
+
+    private static func monoName(_ bold: Bool) -> String { bold ? "JetBrainsMono-Bold" : "JetBrainsMono-Regular" }
+
+    /// The text style whose standard size is nearest: 36 pt grows like a large title, 12 pt like a caption.
+    static func textStyle(near size: CGFloat) -> Font.TextStyle {
+        switch size {
+        case ..<11.5: .caption2
+        case ..<12.5: .caption
+        case ..<13.5: .footnote
+        case ..<15.5: .subheadline
+        case ..<18.5: .body
+        case ..<21: .title3
+        case ..<25: .title2
+        case ..<31: .title
+        default: .largeTitle
+        }
     }
 
     /// UIAppFonts registers the bundle's fonts for the app; an extension's bundle, or a test

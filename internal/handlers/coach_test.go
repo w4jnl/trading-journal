@@ -87,7 +87,7 @@ func TestCoachOnDayPageAPIAndPrepare(t *testing.T) {
 	body := page("/journal/2026-10-09")
 	for _, want := range []string{
 		`Coach · <span class="num">2</span> findings`, `coach-item coach-item--warn`, `Re-entry right after a loss`, `Price went past the planned stop`,
-		`action="/journal/coach/2026-10-09"`, `name="key" value="revenge"`, `+ Revenge trade</button>`, `href="/trades?sheet=11&back=%2Fjournal%2F2026-10-09"`,
+		`action="/journal/coach/2026-10-09"`, `name="key" value="revenge"`, `+ Revenge trade</button>`, `href="/trades?sheet=11&back=%2fjournal%2f2026-10-09"`,
 		`norms need 5 trading days of history`,
 	} {
 		if !strings.Contains(body, want) {

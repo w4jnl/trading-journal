@@ -245,7 +245,7 @@ func (h *Handlers) apiAccountPath(w http.ResponseWriter, r *http.Request) (model
 		writeJSONError(w, http.StatusBadRequest, "bad account id")
 		return models.Account{}, false
 	}
-	a, err := h.Queries.GetAccountByID(r.Context(), models.GetAccountByIDParams{ID: id, UserID: userID(r.Context())})
+	a, err := h.rq().GetAccountByID(r.Context(), models.GetAccountByIDParams{ID: id, UserID: userID(r.Context())})
 	if err != nil {
 		writeJSONError(w, http.StatusNotFound, "account not found")
 		return models.Account{}, false
@@ -324,7 +324,7 @@ func (h *Handlers) APIAccountBalanceDelete(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var accountID int64
-	if err := h.DB.QueryRowContext(ctx, `SELECT account_id FROM balance_anchors WHERE id = ?`, anchorID).Scan(&accountID); err != nil || accountID != a.ID {
+	if err := h.rdb().QueryRowContext(ctx, `SELECT account_id FROM balance_anchors WHERE id = ?`, anchorID).Scan(&accountID); err != nil || accountID != a.ID {
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			h.serverError(w, fmt.Errorf("lookup anchor: %w", err))
 			return

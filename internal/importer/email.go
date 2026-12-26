@@ -26,7 +26,7 @@ const (
 	EmailSkippedInline      = "skipped_inline"            // trades-CSV account; executions are synthetic there
 	EmailSkippedMatched     = "skipped_matched"           // an order-id-less manual/old-CSV row already records this fill
 	EmailSkippedStale       = "skipped_stale"             // older cumulative snapshot than the row we hold (archive replay)
-	EmailSkippedUnknownAcct = "skipped_unknown_account"   // no user owns this account ref yet; first CSV import creates it
+	EmailSkippedUnknownAcct = "skipped_unknown_account"   // no user owns this account ref; waits on /accounts for an account or a CSV import
 	EmailSkippedAmbiguous   = "skipped_ambiguous_account" // more than one user owns the ref; cannot attribute
 	EmailSkippedAddress     = "skipped_address_mismatch"  // strict addresses: sent to one user's fill address, account owned by another
 )
@@ -94,6 +94,10 @@ func (s *ImportService) IngestEmailFill(ctx context.Context, f Fill) (string, er
 		owners = candidates
 	}
 	switch {
+	case len(owners) == 0 && f.KnownAccountOnly:
+		s.logger().Warn("mw email ingest: a fill left over from an earlier run names an account nobody owns; it waits on /accounts",
+			"ref", f.AccountRef, "order_id", f.OrderID, "exec_time", f.ExecTime)
+		return EmailSkippedUnknownAcct, nil
 	case len(owners) == 0:
 		created, ok, err := s.createAccountFromEmail(ctx, q, f)
 		if err != nil {

@@ -88,7 +88,7 @@ func (h *Handlers) aiResolveForm(ctx context.Context, f aiProviderForm, needMode
 		return p, "", errors.New("the API key looks wrong (no spaces, at most 1000 characters)")
 	}
 	if key == "" {
-		row, err := h.Queries.GetUserAISettings(ctx, userID(ctx))
+		row, err := h.rq().GetUserAISettings(ctx, userID(ctx))
 		switch {
 		case err == nil && row.Provider == f.Provider && row.BaseUrl == f.BaseURL:
 			if key, err = h.aiStoredKey(row); err != nil {
@@ -188,7 +188,7 @@ func (h *Handlers) SettingsAISave(w http.ResponseWriter, r *http.Request) {
 		baseURL = f.BaseURL
 	}
 	// The tier models belong to the provider they were listed from.
-	if prev, err := h.Queries.GetUserAISettings(ctx, userID(ctx)); err == nil && (prev.Provider != f.Provider || prev.BaseUrl != baseURL) {
+	if prev, err := h.rq().GetUserAISettings(ctx, userID(ctx)); err == nil && (prev.Provider != f.Provider || prev.BaseUrl != baseURL) {
 		if err := h.Queries.DeleteUserAITiers(ctx, userID(ctx)); err != nil {
 			h.serverError(w, fmt.Errorf("clear ai tiers: %w", err))
 			return
@@ -220,7 +220,7 @@ func (h *Handlers) SettingsAITiersSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	row, err := h.Queries.GetUserAISettings(ctx, userID(ctx))
+	row, err := h.rq().GetUserAISettings(ctx, userID(ctx))
 	if err != nil {
 		http.Redirect(w, r, "/settings?err="+errToQuery(errors.New("save a provider and key first; the tiers pick among that provider's models"))+"#ai", http.StatusSeeOther)
 		return
@@ -298,7 +298,7 @@ func (h *Handlers) SettingsAITest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	row, err := h.Queries.GetUserAISettings(ctx, userID(ctx))
+	row, err := h.rq().GetUserAISettings(ctx, userID(ctx))
 	if err != nil {
 		http.Redirect(w, r, "/settings?err=no+AI+key+stored#ai", http.StatusSeeOther)
 		return
@@ -428,7 +428,7 @@ func (h *Handlers) aiSettings(ctx context.Context) aiSettingsView {
 		v.IsAdmin = u.IsAdmin
 	}
 	if v.UserKeys {
-		if row, err := h.Queries.GetUserAISettings(ctx, userID(ctx)); err == nil {
+		if row, err := h.rq().GetUserAISettings(ctx, userID(ctx)); err == nil {
 			v.Own = &row
 			v.OwnLabel = row.Provider
 			if p, ok := aiPresetFor(row.Provider, row.BaseUrl); ok {

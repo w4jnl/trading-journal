@@ -237,7 +237,7 @@ func TestAPIRoutesAreDocumented(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	routes := map[string]bool{"GET /api/v1/events": true, "POST /api/v1/pair": true} // mounted in main.go
+	routes := map[string]bool{"GET /api/v1/events": true, "POST /api/v1/pair": true} // mounted in cmd/server/server.go
 	for _, m := range regexp.MustCompile(`m\.HandleFunc\("([A-Z]+ /api/v1[^"]*)"`).FindAllStringSubmatch(string(src), -1) {
 		routes[strings.TrimSuffix(m[1], "/{$}")] = true
 	}

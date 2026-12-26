@@ -42,16 +42,6 @@ const (
 // aiTiers are the tiers in display order, lightest first.
 var aiTiers = []aiTier{aiTierQuick, aiTierStandard, aiTierDeep}
 
-// aiTierOf parses a tier name from a form.
-func aiTierOf(s string) (aiTier, bool) {
-	for _, t := range aiTiers {
-		if string(t) == s {
-			return t, true
-		}
-	}
-	return "", false
-}
-
 // aiTaskSpec is a task's tier and how the settings page names it.
 type aiTaskSpec struct {
 	Task aiTask

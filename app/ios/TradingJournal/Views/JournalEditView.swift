@@ -19,7 +19,6 @@ struct JournalEditView: View {
     @State private var reviewPending = false
     @State private var stale: JournalDetail?
     @State private var confirmDelete = false
-    @State private var confirmDiscard = false
     @State private var append = false
     /// When the draft opened from one kept on this phone: the time it was kept.
     @State private var keptAt: Date?
@@ -110,16 +109,12 @@ struct JournalEditView: View {
             .navigationTitle("Edit note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if dirty { confirmDiscard = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(busy ? "Saving…" : "Save") { Task { await save() } }
                         .disabled(busy || draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .interactiveDismissDisabled(dirty)
-            .confirmationDialog("Discard the changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
-                Button("Discard", role: .destructive) { Drafts.clear(draftKey); dismiss() }
-            }
+            .discardGuard(dirty) { Drafts.clear(draftKey) }
             .alert("An AI review is writing this note", isPresented: $reviewPending) {
                 Button("Append a note instead") { append = true }
                 Button("Wait", role: .cancel) {}
@@ -247,7 +242,7 @@ struct LabelChips: View {
     }
 }
 
-/// Wraps its children into rows.
+/// Wraps its children into rows; one wider than a row gets the row and wraps inside it.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 6
 
@@ -255,7 +250,7 @@ struct FlowLayout: Layout {
         let width = proposal.width ?? 320
         var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
         for s in subviews {
-            let sz = s.sizeThatFits(.unspecified)
+            let sz = s.sizeThatFits(ProposedViewSize(width: width, height: nil))
             if x + sz.width > width, x > 0 { x = 0; y += rowH + spacing; rowH = 0 }
             x += sz.width + spacing
             rowH = max(rowH, sz.height)
@@ -266,9 +261,9 @@ struct FlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = bounds.minX, y = bounds.minY, rowH: CGFloat = 0
         for s in subviews {
-            let sz = s.sizeThatFits(.unspecified)
+            let sz = s.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
             if x + sz.width > bounds.maxX, x > bounds.minX { x = bounds.minX; y += rowH + spacing; rowH = 0 }
-            s.place(at: CGPoint(x: x, y: y), proposal: .unspecified)
+            s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(sz))
             x += sz.width + spacing
             rowH = max(rowH, sz.height)
         }
@@ -284,7 +279,6 @@ struct AppendNoteView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var busy = false
-    @State private var analyzing = false
     @State private var error: String?
 
     private var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -302,11 +296,11 @@ struct AppendNoteView: View {
             .navigationTitle("Append a note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(busy ? "Adding…" : "Add") { Task { await add() } }.disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(busy ? "Adding…" : "Add") { Task { await add() } }.disabled(busy || blank)
                 }
             }
+            .discardGuard(text != initial && !blank)
             .onAppear { text = initial }
         }
     }
@@ -347,6 +341,9 @@ struct NewEntryView: View {
     @State private var error: String?
     /// When the fields opened from a draft kept on this phone: the time it was kept.
     @State private var keptAt: Date?
+    /// The note as the sheet opened on it, or as last kept on this phone: what differs from it is
+    /// nowhere else yet.
+    @State private var safe: JournalCreate?
 
     private var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var draftKey: String { Drafts.key(new: scope, date: date, tradeId: tradeId) }
@@ -360,7 +357,7 @@ struct NewEntryView: View {
                     if let keptAt {
                         HStack {
                             Text("A draft kept on this phone at \(StaleBanner.when(keptAt, tz: client.tz)); not saved to the journal yet.")
-                            Button("Discard it") { text = ""; tag = nil; strategyId = nil; mistakes = []; emotions = []; Drafts.clear(draftKey); self.keptAt = nil }
+                            Button("Discard it") { text = ""; tag = nil; strategyId = nil; mistakes = []; emotions = []; Drafts.clear(draftKey); self.keptAt = nil; safe = makeBody() }
                         }
                     }
                 }
@@ -401,11 +398,11 @@ struct NewEntryView: View {
             .navigationTitle(scope == .day ? "Day note" : "Trade note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(busy && !analyzing ? "Saving…" : "Save") { Task { await create() } }.disabled(busy || blank)
                 }
             }
+            .discardGuard(safe.map { $0 != makeBody() } ?? false)
             .task {
                 if let kept = Drafts.load(JournalCreate.self, draftKey) {
                     text = kept.value.body
@@ -415,6 +412,7 @@ struct NewEntryView: View {
                     emotions = kept.value.emotions
                     keptAt = kept.at
                 }
+                safe = makeBody()
                 async let l = client.labels()
                 async let s = client.strategies()
                 labels = (try? await l)?.value
@@ -438,6 +436,7 @@ struct NewEntryView: View {
         } catch {
             if Client.isReachability(error) {
                 Drafts.save(makeBody(), draftKey)
+                safe = makeBody()
                 keptAt = .now
                 self.error = "The journal is out of reach. Your draft is kept on this phone; save again when it answers."
             } else {

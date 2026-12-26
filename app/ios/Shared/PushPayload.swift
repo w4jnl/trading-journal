@@ -71,6 +71,14 @@ struct PushPayload: Sendable, Equatable {
     /// Where a tap goes: the server's route, else Today.
     var destination: Route { Route.from(route: route) ?? .today }
 
+    /// The push's text with its money masked, for a phone that hides amounts on the Lock Screen: a
+    /// banner's text is plain, iOS cannot redact it there. A price is not money of the trader's,
+    /// so the nudge about a stop keeps its two prices.
+    func masked(_ body: String) -> String {
+        if key == "past-stop-live" { return body }
+        return body.replacing(/[+\-−]?\d[\d,]*\.\d{2}\b/, with: "•••")
+    }
+
     /// A nudge about an open position (the TJ_POSITION category).
     var isPositionNudge: Bool { kind == .nudge && route.hasPrefix("position/") }
 

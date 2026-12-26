@@ -123,7 +123,7 @@ func (h *Handlers) createStrategy(ctx context.Context, uid int64, in strategyInp
 // of the caller: the name, the body (or text appended to it), the checklist;
 // images are stored and placed as on create. Nothing else changes.
 func (h *Handlers) updateStrategy(ctx context.Context, uid, id int64, in strategyInput) (apiStrategyWritten, error) {
-	s, err := h.Queries.GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: uid})
+	s, err := h.rq().GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: uid})
 	if err != nil {
 		return apiStrategyWritten{}, journal.ErrNotFound
 	}
@@ -157,7 +157,7 @@ func (h *Handlers) updateStrategy(ctx context.Context, uid, id int64, in strateg
 			return apiStrategyWritten{}, fmt.Errorf("strategy checklist: %w", err)
 		}
 	}
-	s, err = h.Queries.GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: uid})
+	s, err = h.rq().GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: uid})
 	if err != nil {
 		return apiStrategyWritten{}, fmt.Errorf("reload strategy: %w", err)
 	}
@@ -167,7 +167,7 @@ func (h *Handlers) updateStrategy(ctx context.Context, uid, id int64, in strateg
 // strategyNameFree refuses a name another strategy of the user already
 // carries (archived ones included: UNIQUE(user_id, name) covers them).
 func (h *Handlers) strategyNameFree(ctx context.Context, uid int64, name string, self int64) error {
-	rows, err := h.Queries.ListStrategies(ctx, uid)
+	rows, err := h.rq().ListStrategies(ctx, uid)
 	if err != nil {
 		return fmt.Errorf("list strategies: %w", err)
 	}

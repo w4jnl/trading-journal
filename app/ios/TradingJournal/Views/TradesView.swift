@@ -18,6 +18,10 @@ struct TradesView: View {
     @State private var page: PageInfo?
     @State private var loading = false
     @State private var error: String?
+    /// The filter the rows answer: rows of another one are not shown under it.
+    @State private var shown: Client.TradeFilter?
+    /// Counts the loads: only the newest one lands.
+    @State private var ticket = 0
     @State private var asOf: Date?
     @State private var range = Range.all
 
@@ -89,8 +93,8 @@ struct TradesView: View {
             }
         }
         .refreshable { await load(fresh: true) }
-        .task { if rows.isEmpty { await load() } }
-        .onChange(of: client.version) { _, _ in Task { await load() } }
+        .task { if shown == nil { await load() } }
+        .reloadsOnChange { await load() }
         .reloadsWhenLive(asOf != nil) { await load() }
     }
 
@@ -101,10 +105,8 @@ struct TradesView: View {
         }
         .listRowBackground(Brand.bg)
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
-        if let error {
-            ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
-        } else if rows.isEmpty && !loading {
-            ContentUnavailableView("No trades", systemImage: "list.bullet.rectangle", description: Text("Nothing matches these filters."))
+        if rows.isEmpty {
+            LoadState(error: error, loading: shown == nil || loading, empty: "No trades", symbol: "list.bullet.rectangle", detail: "Nothing matches these filters.")
         }
         ForEach(sections, id: \.day) { s in
             Section {
@@ -199,17 +201,37 @@ struct TradesView: View {
 
     private func load(append: Bool = false, fresh: Bool = false) async {
         if !append { filter.page = 1 }
+        let asked = filter
+        ticket += 1
+        let mine = ticket
         loading = true
-        defer { loading = false }
+        defer { if mine == ticket { loading = false } }
         do {
-            let list = try await client.trades(filter, fresh: fresh)
+            let list = try await client.trades(asked, fresh: fresh)
+            guard mine == ticket else { return }
             rows = append ? rows + list.items : list.items
             page = list.page
             asOf = list.asOf
+            shown = asked
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            guard mine == ticket else { return }
+            if append {
+                filter.page -= 1 // More asks for the same page again
+            } else if let shown, !Self.sameList(shown, asked) {
+                rows = []
+                page = nil
+                asOf = nil
+            }
+            self.error = LoadState.error(error, showing: !rows.isEmpty)
         }
+    }
+
+    /// The same filter, whatever the page.
+    private static func sameList(_ a: Client.TradeFilter, _ b: Client.TradeFilter) -> Bool {
+        var a = a
+        a.page = b.page
+        return a == b
     }
 }
 
@@ -217,13 +239,15 @@ struct TradeRowView: View {
     let trade: TradeRow
     let tz: TimeZone
     var set = false
+    /// Room for "21:57", growing with the text.
+    @ScaledMetric(relativeTo: .caption) private var clock: CGFloat = 42
 
     var body: some View {
         let t = trade
-        HStack(spacing: 8) {
-            Text(Formatting.clock(t.when, tz: tz)).font(Brand.mono(12)).foregroundStyle(Brand.fgMuted).frame(width: 42, alignment: .leading)
+        AdaptiveRow {
+            Text(Formatting.clock(t.when, tz: tz)).font(Brand.mono(12)).lineLimit(1).foregroundStyle(Brand.fgMuted).frame(width: clock, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+                AdaptiveRow(spacing: 6, wraps: true) {
                     Text(t.symbol).font(Brand.text(14, weight: .semibold, relativeTo: .subheadline))
                     Pill.direction(t.direction)
                     Text(Formatting.qty(t.qty)).font(Brand.mono(12)).foregroundStyle(Brand.fgMuted)
@@ -232,7 +256,7 @@ struct TradeRowView: View {
                 }
                 HStack(spacing: 6) {
                     Text(set && t.setSize > 1 ? "\(t.setSize) accounts, lead \(t.account)" : t.account).font(Brand.text(11, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle).lineLimit(1)
-                    if t.hasJournal { Image(systemName: "book.fill").font(.system(size: 9)).foregroundStyle(tagColor) }
+                    if t.hasJournal { Image(systemName: "book.fill").font(Brand.text(11, relativeTo: .caption2)).foregroundStyle(tagColor).accessibilityLabel(noteLabel) }
                 }
             }
             Spacer()
@@ -243,6 +267,12 @@ struct TradeRowView: View {
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle()) // the whole row takes the tap, the gap in the middle too
+    }
+
+    /// What the book's colour says, in words.
+    private var noteLabel: String {
+        guard let tag = trade.journalTag, !tag.isEmpty else { return "has a note" }
+        return "has a note, \(tag)"
     }
 
     private var tagColor: Color {

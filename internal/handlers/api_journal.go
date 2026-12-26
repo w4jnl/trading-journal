@@ -20,7 +20,7 @@ import (
 // apiLoadEntry fetches an owned journal entry by id, writing the right JSON
 // error (404 vs 500) and returning ok=false on failure.
 func (h *Handlers) apiLoadEntry(w http.ResponseWriter, r *http.Request, id int64) (models.JournalEntry, bool) {
-	e, err := h.Queries.GetJournalEntryByID(r.Context(), models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(r.Context())})
+	e, err := h.rq().GetJournalEntryByID(r.Context(), models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(r.Context())})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeJSONError(w, http.StatusNotFound, "entry not found")
@@ -138,7 +138,7 @@ func (h *Handlers) journalDetailJSON(ctx context.Context, e models.JournalEntry,
 	}
 	var strat *apiStrategyRef
 	if e.StrategyID != nil {
-		if s, err := h.Queries.GetStrategy(ctx, models.GetStrategyParams{ID: *e.StrategyID, UserID: userID(ctx)}); err == nil {
+		if s, err := h.rq().GetStrategy(ctx, models.GetStrategyParams{ID: *e.StrategyID, UserID: userID(ctx)}); err == nil {
 			strat = &apiStrategyRef{ID: s.ID, Name: s.Name} // short name only; never the body
 		}
 	}

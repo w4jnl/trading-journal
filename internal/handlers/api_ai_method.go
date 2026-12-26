@@ -49,7 +49,7 @@ func (h *Handlers) APIAIPreview(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "bad id")
 		return
 	}
-	e, err := h.Queries.GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(ctx)})
+	e, err := h.rq().GetJournalEntryByID(ctx, models.GetJournalEntryByIDParams{ID: id, UserID: userIDPtr(ctx)})
 	if err != nil {
 		writeJSONError(w, http.StatusNotFound, "entry not found")
 		return

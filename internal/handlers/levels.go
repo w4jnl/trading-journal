@@ -110,7 +110,7 @@ func (h *Handlers) levelsFilter(ctx context.Context) levelsFilter {
 	if h.Queries == nil {
 		return defaultLevelsFilter()
 	}
-	v, err := h.Queries.GetViewPref(ctx, models.GetViewPrefParams{UserID: userID(ctx), Page: levelsFilterPage})
+	v, err := h.rq().GetViewPref(ctx, models.GetViewPrefParams{UserID: userID(ctx), Page: levelsFilterPage})
 	if err != nil {
 		return defaultLevelsFilter()
 	}
@@ -139,7 +139,7 @@ func (h *Handlers) levelsPinned(ctx context.Context) []string {
 	if h.Queries == nil {
 		return nil
 	}
-	v, err := h.Queries.GetViewPref(ctx, models.GetViewPrefParams{UserID: userID(ctx), Page: levelsPrefPage})
+	v, err := h.rq().GetViewPref(ctx, models.GetViewPrefParams{UserID: userID(ctx), Page: levelsPrefPage})
 	if err != nil {
 		return nil
 	}
@@ -207,7 +207,7 @@ func (h *Handlers) levelsMarkets(ctx context.Context, day string) []string {
 		}
 		rows.Close()
 	}
-	if fed, err := h.Queries.ListLevelFeedMarkets(ctx, day); err == nil {
+	if fed, err := h.rq().ListLevelFeedMarkets(ctx, day); err == nil {
 		for _, m := range fed {
 			want[m] = true
 		}
@@ -258,7 +258,7 @@ func (h *Handlers) levelMap(ctx context.Context, market, day string, now time.Ti
 	past := levelmap.TradingDay(now, chicago) != day
 	// A past day: what was written at the time, when there is a record.
 	if past {
-		if row, err := h.Queries.GetLevelMap(ctx, models.GetLevelMapParams{UserID: uid, Market: market, TradeDay: day, Phase: "session"}); err == nil {
+		if row, err := h.rq().GetLevelMap(ctx, models.GetLevelMapParams{UserID: uid, Market: market, TradeDay: day, Phase: "session"}); err == nil {
 			var m levelmap.Map
 			if json.Unmarshal([]byte(row.Data), &m) == nil && len(m.Levels) > 0 {
 				h.rememberLevels(key, &m, now)
@@ -267,7 +267,7 @@ func (h *Handlers) levelMap(ctx context.Context, market, day string, now time.Ti
 		}
 	}
 	in := levelmap.Input{Market: market, Day: day, AsOf: asOf, Chicago: chicago}
-	if inst, err := h.Queries.GetInstrument(ctx, market); err == nil && inst.TickSize != nil && *inst.TickSize > 0 {
+	if inst, err := h.rq().GetInstrument(ctx, market); err == nil && inst.TickSize != nil && *inst.TickSize > 0 {
 		in.Tick = *inst.TickSize
 	}
 	if h.MarketData != nil {
@@ -319,7 +319,7 @@ func (h *Handlers) levelMap(ctx context.Context, market, day string, now time.Ti
 // second, the one carrying more fields (then the later insert). The id
 // rides along so a page can tell a new post from the one it drew.
 func (h *Handlers) newestFeed(ctx context.Context, market, day string) (*levelmap.Feed, int64, error) {
-	rows, err := h.Queries.ListLevelFeedsNewest(ctx, models.ListLevelFeedsNewestParams{Market: market, TradeDay: day, Limit: 8})
+	rows, err := h.rq().ListLevelFeedsNewest(ctx, models.ListLevelFeedsNewestParams{Market: market, TradeDay: day, Limit: 8})
 	if err != nil {
 		return nil, 0, fmt.Errorf("levels: feed: %w", err)
 	}

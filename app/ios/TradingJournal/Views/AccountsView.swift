@@ -5,11 +5,14 @@ import SwiftUI
 
 struct AccountsView: View {
     @Environment(Client.self) private var client
-    @State private var accounts: [Account] = []
+    @State private var accounts: [Account]?
     @State private var equity: Equity?
     @State private var error: String?
     @State private var asOf: Date?
     @State private var showRetired = false
+
+    /// The answer carries every account; the switch only says which of them show.
+    private var shown: [Account] { (accounts ?? []).filter { showRetired || !$0.retired } }
 
     var body: some View {
         ScrollView {
@@ -18,15 +21,17 @@ struct AccountsView: View {
                 if let e = equity {
                     Card {
                         CardTitle("Equity now", trailing: e.excluded > 0 ? "\(e.excluded) without an anchor" : "")
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(Formatting.balance(e.equityNow)).font(Brand.mono(28, bold: true))
+                        AdaptiveRow(alignment: .firstTextBaseline) {
+                            Text(Formatting.balance(e.equityNow)).font(Brand.mono(28, bold: true)).lineLimit(1).minimumScaleFactor(0.5)
                             Spacer()
                             PnlChip(e.dayChange, size: .md)
                         }
                         ForEach(e.byType) { t in
-                            HStack {
-                                Text(t.label).font(Brand.text(13, relativeTo: .footnote)).foregroundStyle(Brand.fgMuted)
-                                Text("\(t.accounts)").font(Brand.mono(11)).foregroundStyle(Brand.fgSubtle)
+                            AdaptiveRow {
+                                HStack(spacing: 8) {
+                                    Text(t.label).font(Brand.text(13, relativeTo: .footnote)).foregroundStyle(Brand.fgMuted)
+                                    Text("\(t.accounts)").font(Brand.mono(11)).foregroundStyle(Brand.fgSubtle)
+                                }
                                 Spacer()
                                 Text(Formatting.balance(t.total)).font(Brand.mono(13))
                             }
@@ -42,15 +47,16 @@ struct AccountsView: View {
                             }
                             .chartYScale(domain: .automatic(includesZero: false))
                             .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
+                            .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let y = v.as(Double.self) { Text(Formatting.axis(y)) } } } }
                             .frame(height: 140)
                         }
                     }
                     Card(keyline: e.drawdown.underwater ? Brand.neg : nil) {
                         CardTitle("Drawdown")
                         StatStrip(stats: [
-                            .init(label: "max", value: Formatting.moneyShort(-e.drawdown.maxDrawdown), color: Brand.negText),
+                            .init(label: "max", value: Formatting.money(-e.drawdown.maxDrawdown), color: Brand.negText),
                             .init(label: "days", value: "\(e.drawdown.maxDrawdownDays)"),
-                            .init(label: "current", value: e.drawdown.underwater ? Formatting.moneyShort(-e.drawdown.currentDrawdown) : "none", color: e.drawdown.underwater ? Brand.negText : Brand.fgMuted),
+                            .init(label: "current", value: e.drawdown.underwater ? Formatting.money(-e.drawdown.currentDrawdown) : "none", color: e.drawdown.underwater ? Brand.negText : Brand.fgMuted),
                         ])
                         if let peak = e.drawdown.maxDrawdownPeakAt, let trough = e.drawdown.maxDrawdownTroughAt {
                             Text("Max from \(Formatting.day(peak, tz: client.tz)) to \(Formatting.day(trough, tz: client.tz))\(e.drawdown.maxDrawdownRecoverAt.map { ", recovered \(Formatting.day($0, tz: client.tz))" } ?? ", not recovered")")
@@ -61,16 +67,18 @@ struct AccountsView: View {
                         }
                     }
                 }
-                Card {
-                    CardTitle("Accounts", trailing: "\(accounts.filter { showRetired || !$0.retired }.count)")
-                    ForEach(accounts.filter { showRetired || !$0.retired }) { a in
-                        NavigationLink { AccountDetailView(accountId: a.id) } label: { AccountRow(account: a) }.buttonStyle(.plain)
-                        if a.id != accounts.last?.id { Divider() }
+                if accounts != nil {
+                    Card {
+                        CardTitle("Accounts", trailing: "\(shown.count)")
+                        ForEach(shown) { a in
+                            NavigationLink(value: Route.account(a.id)) { AccountRow(account: a) }.buttonStyle(.plain)
+                            if a.id != shown.last?.id { Divider() }
+                        }
+                        Toggle("Show retired", isOn: $showRetired).font(Brand.text(13, relativeTo: .footnote)).tint(Brand.accent)
                     }
-                    Toggle("Show retired", isOn: $showRetired).font(Brand.text(13, relativeTo: .footnote)).tint(Brand.accent)
-                        .onChange(of: showRetired) { _, _ in Task { await load() } }
+                } else {
+                    LoadState(error: error)
                 }
-                if let error { Text(error).font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.negText) }
             }
             .padding(16)
         }
@@ -79,21 +87,21 @@ struct AccountsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(fresh: true) }
         .task { await load() }
-        .onChange(of: client.version) { _, _ in Task { await load() } }
+        .reloadsOnChange { await load() }
         .reloadsWhenLive(asOf != nil) { await load() }
     }
 
     private func load(fresh: Bool = false) async {
-        async let a = client.accounts(showRetired: showRetired, fresh: fresh)
+        async let a = client.accounts(fresh: fresh)
         async let e = client.equity(fresh: fresh)
         do {
-            accounts = try await a.value
-            let el = try await e
+            let (al, el) = try await (a, e)
+            accounts = al.value
             equity = el.value
-            asOf = el.asOf
+            asOf = el.asOf ?? al.asOf
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = LoadState.error(error, showing: accounts != nil)
         }
     }
 }
@@ -103,18 +111,21 @@ struct AccountRow: View {
     var body: some View {
         let a = account
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            AdaptiveRow(alignment: .firstTextBaseline) {
                 Text(a.name).font(Brand.text(14, weight: .medium, relativeTo: .subheadline)).lineLimit(1).truncationMode(.middle).foregroundStyle(a.retired ? Brand.fgMuted : Brand.fg)
                 Spacer(minLength: 8)
-                Text(Formatting.balance(a.balance?.balance)).font(Brand.mono(14)).lineLimit(1).foregroundStyle(a.balance == nil ? Brand.fgSubtle : Brand.fg).layoutPriority(1)
+                Text(Formatting.balance(a.balance?.balance)).font(Brand.mono(14)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(a.balance == nil ? Brand.fgSubtle : Brand.fg).layoutPriority(1)
             }
-            HStack(spacing: 6) {
+            AdaptiveRow(spacing: 6) {
                 if let f = a.firm { Pill(f, .sunken) }
                 Pill.accountType(a)
                 if a.retired { Pill("retired", .retired) }
                 if a.excludedFromStats { Pill("excluded", .sunken) }
                 Spacer()
                 if let d = a.dayNet { PnlChip(d, size: .sm) }
+            }
+            if a.needsSetup {
+                Text("Not set up yet: confirm it under Accounts in the web app.").font(Brand.text(11, relativeTo: .caption2)).foregroundStyle(Brand.warnText)
             }
             if let b = a.balance {
                 Text("as of \(b.asOf) · anchor \(b.anchorDate)").font(Brand.text(11, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle)
@@ -139,11 +150,11 @@ struct NudgesView: View {
             StaleBanner(asOf)
             if let l = list {
                 if l.items.isEmpty {
-                    ContentUnavailableView("No nudges today", systemImage: "bell.slash", description: Text("The guardrail had nothing to say."))
+                    LoadState(loading: false, empty: "No nudges today", symbol: "bell.slash", detail: "The guardrail had nothing to say.")
                 }
                 ForEach(l.items) { n in NudgeRow(nudge: n, tz: client.tz) }
-            } else if let error {
-                ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
+            } else {
+                LoadState(error: error)
             }
         }
         .listStyle(.plain)
@@ -158,7 +169,7 @@ struct NudgesView: View {
         }
         .refreshable { await load(fresh: true) }
         .task { await load() }
-        .onChange(of: client.version) { _, _ in Task { await load() } }
+        .reloadsOnChange { await load() }
         .reloadsWhenLive(asOf != nil) { await load() }
     }
 
@@ -169,7 +180,7 @@ struct NudgesView: View {
             asOf = l.asOf
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = LoadState.error(error, showing: list != nil)
         }
     }
 }
@@ -186,6 +197,7 @@ struct PlanView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if let t = client.today {
+                    StaleBanner(client.todayAsOf)
                     if client.aiReady || t.plan.draft?.has == true {
                         draftCard(t)
                     }
@@ -193,9 +205,9 @@ struct PlanView: View {
                         Card {
                             CardTitle("Plan for \(Formatting.dayLabel(p.day, tz: t.tz))", trailing: p.bias.label)
                             StatStrip(stats: [
-                                .init(label: "max trades", value: p.maxTrades.map(String.init) ?? "—"),
-                                .init(label: "stop time", value: p.stopTime.isEmpty ? "—" : p.stopTime),
-                                .init(label: "max loss", value: Formatting.moneyShort(p.maxLoss.map { -$0 }), color: Brand.negText),
+                                .init(label: "max trades", value: p.maxTrades.map(String.init) ?? Formatting.unknown),
+                                .init(label: "stop time", value: p.stopTime.isEmpty ? Formatting.unknown : p.stopTime),
+                                .init(label: "max loss", value: Formatting.money(p.maxLoss.map { -$0 }), color: Brand.negText),
                             ])
                             if !p.levels.isEmpty {
                                 Text("Levels").font(Brand.text(11, weight: .medium, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle)
@@ -230,7 +242,7 @@ struct PlanView: View {
                         }
                     }
                 } else {
-                    ProgressView()
+                    LoadState(error: client.lastError)
                 }
             }
             .padding(16)
@@ -238,6 +250,7 @@ struct PlanView: View {
         .background(Brand.bg)
         .navigationTitle("Day plan")
         .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await client.refreshToday(refresh: true) }
         .toolbar {
             if client.today?.plan.plan != nil { Button("Edit") { editing = true } }
         }
@@ -258,24 +271,24 @@ struct PlanView: View {
                 }
             } else if let d, d.has {
                 StatStrip(stats: [
-                    .init(label: "max trades", value: d.maxTrades.map(String.init) ?? "—"),
-                    .init(label: "stop time", value: (d.stopTime ?? "").isEmpty ? "—" : d.stopTime!),
-                    .init(label: "max loss", value: Formatting.moneyShort(d.maxLoss.map { -$0 }), color: Brand.negText),
+                    .init(label: "max trades", value: d.maxTrades.map(String.init) ?? Formatting.unknown),
+                    .init(label: "stop time", value: (d.stopTime ?? "").isEmpty ? Formatting.unknown : d.stopTime!),
+                    .init(label: "max loss", value: Formatting.money(d.maxLoss.map { -$0 }), color: Brand.negText),
                 ])
                 if let l = d.levels, !l.isEmpty { Text(l).font(Brand.mono(13)) }
                 if let n = d.notes, !n.isEmpty { MarkdownView(source: n) }
                 if let r = d.reasons, !r.isEmpty {
                     ForEach(r, id: \.self) { Text("· \($0)").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted) }
                 }
-                HStack(spacing: 14) {
-                    Button { useDraft = true; editing = true } label: { Label("Use this draft", systemImage: "checkmark") }.font(Brand.text(14, weight: .medium, relativeTo: .subheadline))
-                    Button { Task { await aiDo { try await client.discardDraft(t.day) } } } label: { Text("Discard") }.font(Brand.text(14, relativeTo: .subheadline)).foregroundStyle(Brand.fgMuted)
-                    Spacer()
+                AdaptiveRow(spacing: 14) {
+                    Button { useDraft = true; editing = true } label: { Label("Use this draft", systemImage: "checkmark") }.font(Brand.text(14, weight: .medium, relativeTo: .subheadline)).buttonStyle(.tap)
+                    Button { Task { await aiDo { try await client.discardDraft(t.day) } } } label: { Text("Discard") }.font(Brand.text(14, relativeTo: .subheadline)).buttonStyle(.tap(Brand.fgMuted))
+                    Spacer(minLength: 0)
                 }
                 .disabled(aiBusy)
             } else {
                 Text("A plan drafted from your own numbers and open lessons, for you to edit and save.").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted)
-                Button { Task { await aiDo { try await client.draftPlan(t.day) } } } label: { Label(aiBusy ? "Asking…" : "Draft with the AI", systemImage: "sparkles") }.font(Brand.text(14, relativeTo: .subheadline)).disabled(aiBusy)
+                Button { Task { await aiDo { try await client.draftPlan(t.day) } } } label: { Label(aiBusy ? "Asking…" : "Draft with the AI", systemImage: "sparkles") }.font(Brand.text(14, relativeTo: .subheadline)).buttonStyle(.tap).disabled(aiBusy)
                     .accessibilityIdentifier("draft-plan")
             }
             if let e = d?.error, !e.isEmpty { Text("The last attempt failed: \(e)").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.negText) }

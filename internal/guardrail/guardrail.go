@@ -35,8 +35,6 @@ const (
 	DefaultFresh = 20 * time.Minute
 	// nearLoss is the share of the max loss that earns a warning first.
 	nearLoss = 0.8
-	// lessonDays is how far back an open lesson is quoted (as the ledger).
-	lessonDays = 30
 )
 
 // Service is the guardrail worker.
@@ -199,7 +197,7 @@ func (s *Service) Check(ctx context.Context, uid int64, dataChanged bool) ([]mod
 		return nil, nil
 	}
 
-	lessons := s.openLessons(ctx, uid, day)
+	lessons := s.openLessons(ctx, uid)
 	var out []models.Nudge
 	for _, c := range cands {
 		var lesson *string
@@ -388,9 +386,9 @@ type lessonIndex struct {
 	top   string
 }
 
-func (s *Service) openLessons(ctx context.Context, uid int64, day time.Time) lessonIndex {
+func (s *Service) openLessons(ctx context.Context, uid int64) lessonIndex {
 	idx := lessonIndex{byKey: map[string]string{}}
-	rows, err := models.New(s.rdb()).ListOpenLessons(ctx, models.ListOpenLessonsParams{UserID: uid, Day: day.AddDate(0, 0, -lessonDays).Format("2006-01-02")})
+	rows, err := models.New(s.rdb()).ListOpenLessons(ctx, uid)
 	if err != nil {
 		s.log().Warn("guardrail lessons", "err", err)
 		return idx

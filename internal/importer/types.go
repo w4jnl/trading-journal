@@ -44,6 +44,10 @@ type Fill struct {
 	ExecTime     time.Time // UTC
 	RawData      string    // JSON-encoded original row, optional
 	Recipient    string    // the fill mail's To address (MW email only); names the owner of an account the mail creates
+
+	// KnownAccountOnly keeps an email fill from creating its account: an unknown
+	// ref is skipped. Set for fills the archive replay re-offers.
+	KnownAccountOnly bool
 }
 
 // Format identifies a CSV import source.

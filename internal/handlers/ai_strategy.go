@@ -125,7 +125,7 @@ func (h *Handlers) measureDecisions(ctx context.Context, raw []analyticsTrade, t
 			return v
 		}
 		v := 0.0
-		if inst, err := h.Queries.GetInstrument(ctx, root); err == nil {
+		if inst, err := h.rq().GetInstrument(ctx, root); err == nil {
 			if p, ok := positions.PointValue(inst); ok {
 				v = p
 			}
@@ -300,7 +300,7 @@ func (h *Handlers) draftStrategy(ctx context.Context, strategyID int64) error {
 	if err != nil {
 		return err
 	}
-	st, err := h.Queries.GetStrategy(ctx, models.GetStrategyParams{ID: strategyID, UserID: userID(ctx)})
+	st, err := h.rq().GetStrategy(ctx, models.GetStrategyParams{ID: strategyID, UserID: userID(ctx)})
 	if err != nil {
 		return fmt.Errorf("load strategy: %w", err)
 	}
@@ -563,7 +563,7 @@ func (h *Handlers) StrategyDraftStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	if _, err := h.Queries.GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: userID(ctx)}); err != nil {
+	if _, err := h.rq().GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: userID(ctx)}); err != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -582,12 +582,12 @@ func (h *Handlers) StrategyDraftApply(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	st, err := h.Queries.GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: userID(ctx)})
+	st, err := h.rq().GetStrategy(ctx, models.GetStrategyParams{ID: id, UserID: userID(ctx)})
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	out, err := h.Queries.GetAIOutput(ctx, models.GetAIOutputParams{UserID: userID(ctx), Kind: aiKindStrategyDraft, Ref: r.PathValue("id")})
+	out, err := h.rq().GetAIOutput(ctx, models.GetAIOutputParams{UserID: userID(ctx), Kind: aiKindStrategyDraft, Ref: r.PathValue("id")})
 	if err != nil {
 		redirectLibrary(w, r, "strategies", "", "that draft is gone")
 		return
@@ -636,7 +636,7 @@ func (h *Handlers) StrategyDiscoverCreate(w http.ResponseWriter, r *http.Request
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	out, err := h.Queries.GetAIOutput(ctx, models.GetAIOutputParams{UserID: userID(ctx), Kind: aiKindDiscovery, Ref: "all"})
+	out, err := h.rq().GetAIOutput(ctx, models.GetAIOutputParams{UserID: userID(ctx), Kind: aiKindDiscovery, Ref: "all"})
 	if err != nil {
 		redirectLibrary(w, r, "strategies", "", "those results are gone")
 		return
@@ -798,7 +798,7 @@ func (h *Handlers) strategyAI(ctx context.Context, strategies []models.Strategy)
 		if msg := h.AITasks.TakeError(uid, key); msg != "" {
 			v.Errors[st.ID] = msg
 		}
-		out, err := h.Queries.GetAIOutput(ctx, models.GetAIOutputParams{UserID: uid, Kind: aiKindStrategyDraft, Ref: ref})
+		out, err := h.rq().GetAIOutput(ctx, models.GetAIOutputParams{UserID: uid, Kind: aiKindStrategyDraft, Ref: ref})
 		if err != nil {
 			continue
 		}
@@ -816,7 +816,7 @@ func (h *Handlers) strategyAI(ctx context.Context, strategies []models.Strategy)
 	key := aiTaskKey(uid, "discovery")
 	v.DiscoveryPending = h.AITasks.Pending(key)
 	v.DiscoveryError = h.AITasks.TakeError(uid, key)
-	if out, err := h.Queries.GetAIOutput(ctx, models.GetAIOutputParams{UserID: uid, Kind: aiKindDiscovery, Ref: "all"}); err == nil {
+	if out, err := h.rq().GetAIOutput(ctx, models.GetAIOutputParams{UserID: uid, Kind: aiKindDiscovery, Ref: "all"}); err == nil {
 		var groups []discoveryGroup
 		_ = json.Unmarshal([]byte(out.Data), &groups)
 		for _, g := range groups {

@@ -24,7 +24,7 @@ func (h *Handlers) userAIProfile(ctx context.Context) aimethod.Profile {
 	if h.Queries == nil {
 		return aimethod.ParseProfile("")
 	}
-	u, err := h.Queries.GetUserByID(ctx, userID(ctx))
+	u, err := h.rq().GetUserByID(ctx, userID(ctx))
 	if err != nil {
 		return aimethod.ParseProfile("")
 	}

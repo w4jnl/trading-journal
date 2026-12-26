@@ -73,7 +73,7 @@ func (h *Handlers) JournalFeed(w http.ResponseWriter, r *http.Request) {
 
 	// The user's strategies: the filter options, the active-chip labels and
 	// the names on suggested-strategy pills.
-	strategies, err := h.Queries.ListStrategies(ctx, userID(ctx))
+	strategies, err := h.rq().ListStrategies(ctx, userID(ctx))
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list strategies: %w", err))
 		return
@@ -688,7 +688,7 @@ func (h *Handlers) JournalPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	entry, err := h.Queries.GetDayJournalEntry(ctx, models.GetDayJournalEntryParams{UserID: userIDPtr(ctx), EntryDate: date})
+	entry, err := h.rq().GetDayJournalEntry(ctx, models.GetDayJournalEntryParams{UserID: userIDPtr(ctx), EntryDate: date})
 	hasEntry := true
 	if errors.Is(err, sql.ErrNoRows) {
 		hasEntry = false
@@ -698,7 +698,7 @@ func (h *Handlers) JournalPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	recent, err := h.Queries.ListRecentJournalEntries(ctx, models.ListRecentJournalEntriesParams{UserID: userIDPtr(ctx), Limit: 30})
+	recent, err := h.rq().ListRecentJournalEntries(ctx, models.ListRecentJournalEntriesParams{UserID: userIDPtr(ctx), Limit: 30})
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list recent: %w", err))
 		return
@@ -755,7 +755,7 @@ func (h *Handlers) JournalPage(w http.ResponseWriter, r *http.Request) {
 		daySummary = summarizeGroups(dayGroups)
 	}
 
-	strategies, err := h.Queries.ListStrategies(ctx, userID(ctx))
+	strategies, err := h.rq().ListStrategies(ctx, userID(ctx))
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list strategies: %w", err))
 		return
@@ -786,6 +786,7 @@ func (h *Handlers) JournalPage(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"NavActive":        "journal",
 		"BackHref":         backHref,
+		"PageURL":          pageURL(r),
 		"JournalOpen":      journalOpen,
 		"Coach":            coachRep,
 		"Date":             dateStr,
@@ -945,7 +946,7 @@ func (h *Handlers) JournalTradePage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	trade, err := h.Queries.GetTradeByID(ctx, models.GetTradeByIDParams{ID: id, UserID: userID(ctx)})
+	trade, err := h.rq().GetTradeByID(ctx, models.GetTradeByIDParams{ID: id, UserID: userID(ctx)})
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -955,7 +956,7 @@ func (h *Handlers) JournalTradePage(w http.ResponseWriter, r *http.Request) {
 	var hasJournal bool
 	var journalEntryID int64
 	var journalStrategyID *int64
-	if entry, err := h.Queries.GetJournalEntryByTradeID(ctx, &id); err == nil {
+	if entry, err := h.rq().GetJournalEntryByTradeID(ctx, &id); err == nil {
 		hasJournal = true
 		journalBody = entry.Body
 		journalEntryID = entry.ID
@@ -976,7 +977,7 @@ func (h *Handlers) JournalTradePage(w http.ResponseWriter, r *http.Request) {
 	}
 	summary := summarizeTradeRows(trades)
 
-	strategies, err := h.Queries.ListStrategies(ctx, userID(ctx))
+	strategies, err := h.rq().ListStrategies(ctx, userID(ctx))
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list strategies: %w", err))
 		return
@@ -1027,7 +1028,7 @@ func (h *Handlers) WeekJournalPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	entry, err := h.Queries.GetWeekJournalEntry(ctx, models.GetWeekJournalEntryParams{UserID: userIDPtr(ctx), EntryDate: monday})
+	entry, err := h.rq().GetWeekJournalEntry(ctx, models.GetWeekJournalEntryParams{UserID: userIDPtr(ctx), EntryDate: monday})
 	hasEntry := true
 	if errors.Is(err, sql.ErrNoRows) {
 		hasEntry = false
@@ -1064,7 +1065,7 @@ func (h *Handlers) WeekJournalPage(w http.ResponseWriter, r *http.Request) {
 		weekSummary = summarizeGroups(weekGroups)
 	}
 
-	strategies, err := h.Queries.ListStrategies(ctx, userID(ctx))
+	strategies, err := h.rq().ListStrategies(ctx, userID(ctx))
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list strategies: %w", err))
 		return

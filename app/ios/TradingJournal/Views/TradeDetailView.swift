@@ -19,18 +19,17 @@ struct TradeDetailView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     StaleBanner(asOf)
                     Card {
-                        HStack {
+                        AdaptiveRow(wraps: true) {
                             Text(t.symbol).font(Brand.text(22, weight: .semibold, relativeTo: .title2))
                             Pill.direction(t.direction)
                             Text(Formatting.qty(t.qty)).font(Brand.mono(14)).foregroundStyle(Brand.fgMuted)
                             if t.setSize > 1 { Pill("×\(t.setSize) accounts", .group) }
                             if t.isOpen { Pill("open", .accent) }
-                            Spacer()
                         }
                         PnlChip(t.netPnl, size: .lg)
                         StatStrip(stats: [
                             .init(label: "gross", value: Formatting.money(t.grossPnl)),
-                            .init(label: "fees", value: t.commission.map { String(format: "%.2f", $0) } ?? "—"),
+                            .init(label: "fees", value: Formatting.fee(t.commission)),
                             .init(label: "entry", value: Formatting.price(t.entryPrice, tickSize: tick(t))),
                             .init(label: "exit", value: Formatting.price(t.exitPrice, tickSize: tick(t))),
                         ])
@@ -41,28 +40,31 @@ struct TradeDetailView: View {
                         CardTitle("Plan and excursion", trailing: t.excursionBars.map { "\($0) bars" } ?? "")
                         StatStrip(stats: [
                             .init(label: "stop", value: Formatting.price(t.plannedStop, tickSize: tick(t))),
-                            .init(label: "risk", value: Formatting.money(t.plannedRisk.map { -$0 }), color: t.plannedRisk == nil ? nil : Brand.negText),
-                            .init(label: "R", value: Formatting.r(t.r), color: t.r.map { $0 < 0 ? Brand.negText : Brand.posText }),
-                            .init(label: "exit eff.", value: Formatting.percent(t.exitEfficiency)),
+                            .init(label: "target", value: Formatting.price(t.plannedTarget, tickSize: tick(t))),
+                            .init(label: "risk", value: Formatting.money(t.plannedRisk.map { -$0 }), color: Brand.negText),
+                            .init(label: "R", value: Formatting.r(t.r), color: Brand.pnl(t.r)),
                         ])
                         StatStrip(stats: [
                             .init(label: "MAE", value: Formatting.money(t.mae.map { -$0 }), color: Brand.negText),
                             .init(label: "MFE", value: Formatting.money(t.mfe), color: Brand.posText),
-                            .init(label: "MAE pts", value: t.maePoints.map { String(format: "%.2f", $0) } ?? "—"),
-                            .init(label: "MFE pts", value: t.mfePoints.map { String(format: "%.2f", $0) } ?? "—"),
+                            .init(label: "MAE pts", value: Formatting.points(t.maePoints)),
+                            .init(label: "MFE pts", value: Formatting.points(t.mfePoints)),
                         ])
+                        if let kept = t.exitEfficiency {
+                            Text("The exit kept \(Formatting.percent(kept)) of the best move (MFE).").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted)
+                        }
                         if t.plannedStop == nil { Text("No stop was recorded for this trade.").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.warnText) }
                     }
                     if let png = t.chartPng, !png.isEmpty {
                         Card {
                             CardTitle("Chart")
-                            AuthImage(href: png, maxHeight: 320)
+                            AuthImage(href: png, label: "Chart of \(t.symbol)", maxHeight: 320)
                         }
                     }
                     Card {
                         CardTitle("Fills", trailing: "\(t.executions.count)")
                         ForEach(t.executions) { e in
-                            HStack {
+                            AdaptiveRow {
                                 Text(Formatting.clock(e.time, tz: client.tz)).font(Brand.mono(12)).foregroundStyle(Brand.fgMuted)
                                 Pill(e.side.rawValue, e.side == .buy ? .info : .warn)
                                 Text(e.role.rawValue).font(Brand.text(11, relativeTo: .caption2)).foregroundStyle(Brand.fgSubtle)
@@ -112,17 +114,16 @@ struct TradeDetailView: View {
                     }
                 }
                 .padding(16)
-            } else if let error {
-                ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
             } else {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+                LoadState(error: error)
             }
         }
         .background(Brand.bg)
         .navigationTitle(trade.map { "\($0.symbol) \($0.direction.label)" } ?? "Trade")
         .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load(fresh: true) }
         .task(id: id) { await load() }
-        .onChange(of: client.version) { _, _ in Task { await load() } }
+        .reloadsOnChange { await load() }
         .reloadsWhenLive(asOf != nil) { await load() }
         .sheet(isPresented: $writing) {
             NewEntryView(scope: .trade, tradeId: id, onCreated: { opened = .journal($0.id) }, onExists: { opened = .journal($0) })
@@ -148,21 +149,16 @@ struct TradeDetailView: View {
         }
     }
 
-    /// The tick for price formatting: the open position's if known, else a guess from the prices.
-    private func tick(_ t: TradeDetail) -> Double {
-        if let p = client.today?.positions.first(where: { $0.symbolRoot == t.symbolRoot }) { return p.tickSize }
-        let prices = [t.entryPrice, t.exitPrice ?? t.entryPrice] + t.executions.map(\.price)
-        return prices.contains { $0 != $0.rounded(.towardZero) } ? 0.25 : 1
-    }
+    private func tick(_ t: TradeDetail) -> Double { t.priceTick(open: client.today?.positions ?? []) }
 
-    private func load() async {
+    private func load(fresh: Bool = false) async {
         do {
-            let l = try await client.trade(id)
+            let l = try await client.trade(id, fresh: fresh)
             trade = l.value
             asOf = l.asOf
             error = nil
         } catch {
-            if trade == nil { self.error = error.localizedDescription }
+            self.error = LoadState.error(error, showing: trade != nil)
         }
     }
 }

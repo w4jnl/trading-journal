@@ -1,6 +1,7 @@
-// The notification service extension: before a closed-trade push shows, the trade's chart PNG
-// from the journal rides along as its attachment, so the collapsed notification already shows
-// the move. The key comes from the keychain group the app shares; nothing waits more than a few
+// The notification service extension. With "Hide amounts until unlocked" on, the money in the
+// push's text is masked before it shows (a banner cannot redact itself). Before a closed-trade
+// push shows, the trade's chart PNG from the journal rides along as its attachment, so the
+// collapsed notification already shows the move. The key comes from the keychain group the app shares; nothing waits more than a few
 // seconds, and anything that goes wrong shows the push as sent.
 import UniformTypeIdentifiers
 import UserNotifications
@@ -10,10 +11,13 @@ final class NotificationService: UNNotificationServiceExtension {
     private var work: Task<Void, Never>?
 
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
-        guard let content = request.content.mutableCopy() as? UNMutableNotificationContent,
-              let push = PushPayload(content.userInfo), push.kind == .trade, push.tradeId > 0,
-              let api = TJAPI.fromKeychain() else {
+        guard let content = request.content.mutableCopy() as? UNMutableNotificationContent, let push = PushPayload(content.userInfo) else {
             contentHandler(request.content)
+            return
+        }
+        if Keychain.hidesAmounts { content.body = push.masked(content.body) }
+        guard push.kind == .trade, push.tradeId > 0, let api = TJAPI.fromKeychain() else {
+            contentHandler(content)
             return
         }
         let delivery = Delivery(content: content, handler: contentHandler)

@@ -140,7 +140,7 @@ func (h *Handlers) listTradesForReconcile(ctx context.Context, uid int64, f txnF
 	b.WriteString(" ORDER BY t.entry_time DESC, t.id DESC LIMIT ?")
 	args := append(w.args, reconTradesLimit)
 
-	rows, err := h.DB.QueryContext(ctx, b.String(), args...)
+	rows, err := h.rdb().QueryContext(ctx, b.String(), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +187,7 @@ func (h *Handlers) attachFills(ctx context.Context, trades []reconTrade) error {
 		ph = append(ph, "?")
 		args = append(args, t.ID)
 	}
-	rows, err := h.DB.QueryContext(ctx, `SELECT te.trade_id, te.role, te.qty_used,
+	rows, err := h.rdb().QueryContext(ctx, `SELECT te.trade_id, te.role, te.qty_used,
 		e.id, e.side, e.qty, e.price, e.exec_time, e.broker_exec_id, e.order_id,
 		e.import_method, e.manual, e.edited_at
 		FROM trade_executions te JOIN executions e ON e.id = te.execution_id
@@ -240,7 +240,7 @@ func (h *Handlers) attachFills(ctx context.Context, trades []reconTrade) error {
 		if usedQty[execID]+eps < execQty[execID] {
 			// Part of this fill lives outside the listed trades: another trade
 			// (not listed) or an open lot.
-			all, err := h.Queries.ListTradesForExecution(ctx, execID)
+			all, err := h.rq().ListTradesForExecution(ctx, execID)
 			if err != nil {
 				return err
 			}
@@ -294,7 +294,7 @@ func uniqSorted(ids []int64) []int64 {
 // are few). A group stays listed while any of its fills is still tombstoned.
 func (h *Handlers) listDeletedTradeGroups(ctx context.Context, uid int64, f txnFilter) ([]reconDeletedGroup, error) {
 	tz := h.localTZ()
-	rows, err := h.Queries.ListDeletedGroupExecutions(ctx, uid)
+	rows, err := h.rq().ListDeletedGroupExecutions(ctx, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -427,7 +427,7 @@ func (h *Handlers) AdminTransactionsTradesSave(w http.ResponseWriter, r *http.Re
 	deletedTrades, deletedFills, restored := 0, 0, 0
 
 	for _, id := range ids {
-		trade, err := h.Queries.GetTradeByID(ctx, models.GetTradeByIDParams{ID: id, UserID: uid})
+		trade, err := h.rq().GetTradeByID(ctx, models.GetTradeByIDParams{ID: id, UserID: uid})
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				errs = append(errs, fmt.Sprintf("trade #%d no longer exists (trades were rebuilt) - reload and retry", id))
@@ -440,7 +440,7 @@ func (h *Handlers) AdminTransactionsTradesSave(w http.ResponseWriter, r *http.Re
 			errs = append(errs, fmt.Sprintf("trade #%d changed since the page loaded - reload and retry", id))
 			continue
 		}
-		acct, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: trade.AccountID, UserID: uid})
+		acct, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: trade.AccountID, UserID: uid})
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("trade #%d: account not found", id))
 			continue
@@ -461,7 +461,7 @@ func (h *Handlers) AdminTransactionsTradesSave(w http.ResponseWriter, r *http.Re
 
 	for _, gid := range restores {
 		g := gid
-		fills, err := h.Queries.ListExecutionsInDeletedGroup(ctx, models.ListExecutionsInDeletedGroupParams{DeletedGroup: &g, UserID: uid})
+		fills, err := h.rq().ListExecutionsInDeletedGroup(ctx, models.ListExecutionsInDeletedGroupParams{DeletedGroup: &g, UserID: uid})
 		if err != nil {
 			h.serverError(w, fmt.Errorf("load group %s: %w", gid, err))
 			return

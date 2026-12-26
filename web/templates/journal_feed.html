@@ -144,7 +144,7 @@
             <span class="meta">
               <span class="num">{{.GroupN}}</span> trade{{if ne .GroupN 1}}s{{end}}
               {{if .GroupHasPnl}}
-                · net <span class="num {{if gt .GroupNet 0.0}}pnl-pos{{else if lt .GroupNet 0.0}}pnl-neg{{end}}">{{printf "%.2f" .GroupNet}}</span>
+                · net <span class="num {{pnlSign .GroupNet}}">{{printf "%.2f" .GroupNet}}</span>
                 · <span class="num">{{.GroupWins}}W</span>/<span class="num">{{.GroupLosses}}L</span>
               {{end}}
             </span>

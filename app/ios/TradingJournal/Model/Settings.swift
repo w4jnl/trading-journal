@@ -32,8 +32,9 @@ final class Settings {
     /// Whether a cold start always asks, whatever the grace.
     var lockOnLaunch: Bool { didSet { defaults.set(lockOnLaunch, forKey: "lockOnLaunch") } }
     /// Money in the widgets, the activity and the notification card redacted until the phone is
-    /// unlocked. In the App Group, because the extensions read it.
-    var hideAmountsLocked: Bool { didSet { UserDefaults(suiteName: TodayCache.suite)?.set(hideAmountsLocked, forKey: Privacy.key) } }
+    /// unlocked, and masked in a push's text. In the App Group and the shared keychain, because
+    /// the extensions read it.
+    var hideAmountsLocked: Bool { didSet { UserDefaults(suiteName: TodayCache.suite)?.set(hideAmountsLocked, forKey: Privacy.key); Keychain.hidesAmounts = hideAmountsLocked } }
     /// The hour, in the journal's timezone, at which the Today widgets show a blank day
     /// (Shared/WidgetDay.swift). Mirrored into the App Group, where the widgets read it.
     var widgetRolloverHour: Int { didSet { defaults.set(widgetRolloverHour, forKey: WidgetDay.key); WidgetDay.save(widgetRolloverHour) } }
@@ -59,6 +60,7 @@ final class Settings {
         // into it, and an extension finds the server even when only the key was in the keychain.
         Keychain.set(apiKey, for: "apiKey")
         Keychain.set(serverURL, for: "serverURL")
+        Keychain.hidesAmounts = hideAmountsLocked
         Grouping.save(tradesBySet) // a build before the mirror
         WidgetDay.save(widgetRolloverHour)
     }

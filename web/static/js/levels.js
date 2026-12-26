@@ -10,14 +10,16 @@
   try { page = JSON.parse(island.textContent); } catch (e) { return; }
   var LWC_SRC = "/static/vendor/lightweight-charts-5.2.0.standalone.production.min.js";
 
+  var libPromise = null;
   function ensureLib() {
     if (window.LightweightCharts) return Promise.resolve();
-    return new Promise(function (resolve, reject) {
+    if (libPromise) return libPromise; // two charts drawing at once share one request
+    return (libPromise = new Promise(function (resolve, reject) {
       var s = document.createElement("script");
       s.src = LWC_SRC; s.async = true;
       s.onload = resolve; s.onerror = function () { reject(new Error("chart library failed to load")); };
       document.head.appendChild(s);
-    });
+    }));
   }
   function cssVar(name, fallback) {
     var v = getComputedStyle(document.documentElement).getPropertyValue(name);

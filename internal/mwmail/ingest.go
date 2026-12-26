@@ -9,18 +9,13 @@ import (
 	"github.com/w4jnl/trading-journal/internal/importer"
 )
 
-// replayArchive runs archived messages through Parse + Ingest, oldest first,
+// replayArchive runs the archived messages in paths through Parse + Ingest, oldest first,
 // skipping everything the replay journal already records as terminally
 // processed (by a previous replay or the live path) - each capture is
 // attempted once, ever. Recovery counts (inserted/updated) are what the live
 // path missed; read and ingest errors are NOT journaled, so they retry on
 // the next boot.
-func (s *Server) replayArchive(ctx context.Context) {
-	paths, err := s.archive.list()
-	if err != nil {
-		s.logger().Error("mwmail: archive replay listing failed", "err", err)
-		return
-	}
+func (s *Server) replayArchive(ctx context.Context, paths []string) {
 	counts := map[string]int{}
 	mark := func(hash, action string) {
 		if hash == "" { // unrecognizable filename - nothing stable to key on
@@ -51,6 +46,7 @@ func (s *Server) replayArchive(ctx context.Context) {
 			mark(hash, "not_ingestable")
 			continue
 		}
+		res.Replayed = true
 		action, err := s.Ingest(ctx, res)
 		if err != nil {
 			s.logger().Warn("mwmail: archive replay ingest failed",
@@ -75,7 +71,9 @@ func (s *Server) replayArchive(ctx context.Context) {
 // is booked under whichever user already owns the account ref; an unknown ref
 // becomes a new account, flagged for confirmation, owned by the user whose
 // e-mail is the message's recipient (or the only user); with no owner signal
-// the fill stays archive-only.
+// the fill stays archive-only. A replayed fill never creates an account: the
+// ref may belong to one the trader deleted since, and one leftover fill would
+// bring it back with a position that never closes. It waits on /accounts.
 //
 // The broker_exec_id is minted as "MWEMAIL-<order id>": it can never collide
 // with a CSV ticket, and the real join key for supersede/dedup is the
@@ -107,6 +105,8 @@ func ImporterIngest(svc *importer.ImportService) IngestFunc {
 			ExecTime:     res.ExecTime,
 			RawData:      string(raw),
 			Recipient:    res.To,
+
+			KnownAccountOnly: res.Replayed,
 		})
 	}
 }

@@ -20,6 +20,16 @@ struct PushPayloadTests {
         #expect(PushPayload(["aps": ["alert": "x"]]) == nil, "no kind: not a journal push")
     }
 
+    @Test func moneyIsMaskedInAPushsText() {
+        let trade = PushPayload(kind: .trade)
+        #expect(trade.masked("+11.28 · 21:57") == "••• · 21:57" && trade.masked("-1203.47 · 09:05") == "••• · 09:05")
+        let loss = PushPayload(kind: .nudge, key: "max-loss-hit")
+        #expect(loss.masked("Down 312.50 today against the plan's 300.00: the plan says stop for the day.") == "Down ••• today against the plan's •••: the plan says stop for the day.")
+        #expect(loss.masked("That was decision 6 of 6: the plan says no new entries today.") == "That was decision 6 of 6: the plan says no new entries today.")
+        let stop = PushPayload(kind: .nudge, key: "past-stop-live")
+        #expect(stop.masked("Last 7752.50 against the recorded stop 7757.25 on long 3.") == "Last 7752.50 against the recorded stop 7757.25 on long 3.", "prices are the market's")
+    }
+
     @Test func numbersArriveAsTheyMay() throws {
         // simctl and APNs hand numbers as NSNumber; a JSON file decoded by hand may give doubles
         let p = try #require(PushPayload(["kind": "sync", "v": 3.0, "badge": 2.0, "unseen": [4.0]]))
@@ -123,7 +133,7 @@ struct CardTests {
         let nudge = PushPayload(kind: .nudge, id: 9, key: "past-stop-live", route: "position/25/MESZ6", day: "2026-10-15", lesson: "only close early if a defined invalidation prints")
         let cards: [(String, NotificationCard)] = [
             ("card-position", NotificationCard(push: nudge, title: "Price is through your stop on MESZ6", subtitle: "MESZ6 · open",
-                                               body_: "Last 7752.50 against the recorded stop 7757.25 on long 3. — Your lesson: only close early if a defined invalidation prints", data: .position(p), status: "seen")),
+                                               body_: "Last 7752.50 against the recorded stop 7757.25 on long 3. — Your lesson: only close early if a defined invalidation prints", data: .position(p))),
             ("card-day", NotificationCard(push: PushPayload(kind: .nudge, id: 7, key: "revenge", route: "day/2026-10-14", day: "2026-10-14"), title: "Re-entry right after a loss", subtitle: "Wed 14 Oct",
                                           body_: "MES short opened 1s after a -203.47 loss on the same market.", data: .today(net: 1751.76, open: -33.5, stale: true))),
             ("card-trade", NotificationCard(push: PushPayload(kind: .trade, route: "trade/368287", tradeId: 368287, netPnl: 11.28), title: "MES long", subtitle: "EXPRESS-V2-100000-57419676",

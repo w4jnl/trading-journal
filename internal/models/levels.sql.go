@@ -75,73 +75,6 @@ func (q *Queries) InsertLevelFeed(ctx context.Context, arg InsertLevelFeedParams
 	return id, err
 }
 
-const latestLevelFeed = `-- name: LatestLevelFeed :one
-SELECT id, user_id, market, trade_day, as_of, received_at, contract, payload FROM level_feeds
-WHERE user_id = ? AND market = ? AND trade_day = ?
-ORDER BY as_of DESC, id DESC
-LIMIT 1
-`
-
-type LatestLevelFeedParams struct {
-	UserID   int64  `json:"user_id"`
-	Market   string `json:"market"`
-	TradeDay string `json:"trade_day"`
-}
-
-// The newest post for the user, market and trading day.
-func (q *Queries) LatestLevelFeed(ctx context.Context, arg LatestLevelFeedParams) (LevelFeed, error) {
-	row := q.db.QueryRowContext(ctx, latestLevelFeed, arg.UserID, arg.Market, arg.TradeDay)
-	var i LevelFeed
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.Market,
-		&i.TradeDay,
-		&i.AsOf,
-		&i.ReceivedAt,
-		&i.Contract,
-		&i.Payload,
-	)
-	return i, err
-}
-
-const listLevelFeedDays = `-- name: ListLevelFeedDays :many
-SELECT DISTINCT trade_day FROM level_feeds
-WHERE user_id = ? AND market = ?
-ORDER BY trade_day DESC
-LIMIT ?
-`
-
-type ListLevelFeedDaysParams struct {
-	UserID int64  `json:"user_id"`
-	Market string `json:"market"`
-	Limit  int64  `json:"limit"`
-}
-
-// The trading days a market has posts for, newest first.
-func (q *Queries) ListLevelFeedDays(ctx context.Context, arg ListLevelFeedDaysParams) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listLevelFeedDays, arg.UserID, arg.Market, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var trade_day string
-		if err := rows.Scan(&trade_day); err != nil {
-			return nil, err
-		}
-		items = append(items, trade_day)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listLevelFeedMarkets = `-- name: ListLevelFeedMarkets :many
 SELECT DISTINCT market FROM level_feeds
 WHERE trade_day = ?
@@ -210,43 +143,6 @@ func (q *Queries) ListLevelFeedsNewest(ctx context.Context, arg ListLevelFeedsNe
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listLevelMapDays = `-- name: ListLevelMapDays :many
-SELECT DISTINCT trade_day FROM level_maps
-WHERE user_id = ? AND market = ?
-ORDER BY trade_day DESC
-LIMIT ?
-`
-
-type ListLevelMapDaysParams struct {
-	UserID int64  `json:"user_id"`
-	Market string `json:"market"`
-	Limit  int64  `json:"limit"`
-}
-
-// The trading days a market has a built map for, newest first.
-func (q *Queries) ListLevelMapDays(ctx context.Context, arg ListLevelMapDaysParams) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listLevelMapDays, arg.UserID, arg.Market, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var trade_day string
-		if err := rows.Scan(&trade_day); err != nil {
-			return nil, err
-		}
-		items = append(items, trade_day)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

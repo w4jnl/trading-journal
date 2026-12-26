@@ -20,15 +20,17 @@ struct AccountDetailView: View {
                             Text(a.name).font(Brand.text(17, weight: .semibold, relativeTo: .title3)).lineLimit(1).truncationMode(.middle)
                             Spacer()
                         }
-                        HStack(spacing: 6) {
+                        FlowLayout(spacing: 6) {
                             if let f = a.firm { Pill(f, .sunken) }
                             Pill.accountType(a)
                             if a.retired { Pill("retired", .retired) }
                             if a.excludedFromStats { Pill("excluded from stats", .sunken) }
-                            Spacer()
                         }
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(Formatting.balance(a.balance?.balance)).font(Brand.mono(28, bold: true)).foregroundStyle(a.balance == nil ? Brand.fgSubtle : Brand.fg)
+                        if a.needsSetup {
+                            Text("Not set up yet: confirm it under Accounts in the web app.").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.warnText)
+                        }
+                        AdaptiveRow(alignment: .firstTextBaseline) {
+                            Text(Formatting.balance(a.balance?.balance)).font(Brand.mono(28, bold: true)).lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(a.balance == nil ? Brand.fgSubtle : Brand.fg)
                             Spacer()
                             if let d = a.dayNet { PnlChip(d, size: .md) }
                         }
@@ -41,19 +43,19 @@ struct AccountDetailView: View {
                     Card {
                         CardTitle("Balance anchors", trailing: "\(a.balance?.anchors.count ?? 0)")
                         ForEach(a.balance?.anchors ?? []) { an in
-                            HStack {
-                                Text(an.date).font(Brand.mono(13))
+                            AdaptiveRow {
+                                Text(an.date).font(Brand.mono(13)).lineLimit(1)
                                 if !an.note.isEmpty { Text(an.note).font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.fgMuted).lineLimit(1) }
-                                Spacer()
-                                Text(Formatting.balance(an.balance)).font(Brand.mono(13))
-                                Button { deleting = an } label: { Image(systemName: "trash").foregroundStyle(Brand.fgSubtle) }
-                                    .buttonStyle(.plain)
+                                Spacer(minLength: 0)
+                                Text(Formatting.balance(an.balance)).font(Brand.mono(13)).lineLimit(1)
+                                Button { deleting = an } label: { Image(systemName: "trash") }
+                                    .buttonStyle(.tap(Brand.fgMuted))
                                     .accessibilityLabel("Delete the anchor of \(an.date)")
                             }
                         }
-                        Button { adding = true } label: { Label("Add a balance", systemImage: "plus.circle") }.font(Brand.text(14, relativeTo: .subheadline))
+                        Button { adding = true } label: { Label("Add a balance", systemImage: "plus.circle") }.font(Brand.text(14, relativeTo: .subheadline)).buttonStyle(.tap)
                     }
-                    NavigationLink { TradesView(initial: .init(accountId: a.id)) } label: {
+                    NavigationLink(value: Route.accountTrades(a.id)) {
                         Card {
                             HStack {
                                 Label("Trades on this account", systemImage: "list.bullet.rectangle").font(Brand.text(14, weight: .medium, relativeTo: .subheadline))
@@ -63,10 +65,8 @@ struct AccountDetailView: View {
                         }
                     }
                     .buttonStyle(.plain)
-                } else if let error {
-                    ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
                 } else {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+                    LoadState(error: error)
                 }
             }
             .padding(16)
@@ -74,8 +74,9 @@ struct AccountDetailView: View {
         .background(Brand.bg)
         .navigationTitle(account?.name ?? "Account")
         .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load(fresh: true) }
         .task(id: accountId) { await load() }
-        .onChange(of: client.version) { _, _ in Task { await load() } }
+        .reloadsOnChange { await load() }
         .reloadsWhenLive(asOf != nil) { await load() }
         .sheet(isPresented: $adding) {
             if let a = account {
@@ -92,14 +93,14 @@ struct AccountDetailView: View {
         }
     }
 
-    private func load() async {
+    private func load(fresh: Bool = false) async {
         do {
-            let all = try await client.accounts(showRetired: true)
+            let all = try await client.accounts(fresh: fresh)
             account = all.value.first { $0.id == accountId }
             asOf = all.asOf
             error = account == nil ? "Not your account" : nil
         } catch {
-            if account == nil { self.error = error.localizedDescription }
+            self.error = LoadState.error(error, showing: account != nil)
         }
     }
 
@@ -138,10 +139,10 @@ struct BalanceAddView: View {
                 }
                 if let error { Text(error).font(Brand.text(13, relativeTo: .footnote)).foregroundStyle(Brand.negText) }
             }
+            .discardGuard(!balance.isEmpty || !note.isEmpty)
             .navigationTitle("Add a balance")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(busy ? "Saving…" : "Save") { Task { await save() } }.disabled(busy || PlanMath.parse(balance) == nil)
                 }

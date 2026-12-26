@@ -3,7 +3,14 @@
 The server and the phone app share one version: a release tag names the server, and the app
 built against it carries the same marketing version.
 
-## Unreleased
+## 2.31.1, 2026-12-26
+
+### Server
+
+- Starting the server no longer creates an account from an old MotiveWave fill mail that was never booked. One such mail could bring back an account you had deleted, with a position that never closes. The fill now waits in the "without a matching account" card on Accounts, where Create as mine books it. A mail that has just arrived still creates its account.
+- A fill mail that arrives in the moment the server starts is processed once. It could be taken for a left-over one as well and go through twice.
+
+## 2.31.0, 2026-12-25
 
 ### Server
 
@@ -13,6 +20,11 @@ built against it carries the same marketing version.
 - Every account an import creates waits for your Confirm: its type is a guess. IBKR and AMP accounts start as Live instead of Prop · Eval, so their equity is no longer counted with the evaluations. Accounts that exist already keep their type.
 - A MotiveWave export without the Order ID column is refused when it covers a period that already has fills from e-mail; it used to double them.
 - Deleting an account takes its legs out of the copy sets at once.
+- A lesson stays open until you mark it learned. It used to drop off the open list, the plan and the nudges after 30 days, unread.
+- A closed trade with no commission rate says "no rate" instead of a dash, since its net is then its gross.
+- The stop and target lab says when an instrument has no tick size and its steps are fixed ones.
+- "All lessons" and the coach's trade links bring you back to the page and filters you left.
+- Pages and the API no longer wait behind an import, a broker sync or the nightly backup for their reads.
 - A user folder made in `imports/inbox/` while the server runs, or a user created after their folder, is picked up within a minute.
 - Stopping the server finishes the import it is in and leaves waiting files in the inbox, where they used to land in `failed/` with "context canceled"; an open phone connection no longer uses up the time the AI reviews need to finish.
 - `/healthz` no longer reports the database down while an import or a backup is writing.
@@ -36,6 +48,22 @@ built against it carries the same marketing version.
 - A wrong address or a refused request shows a page with the reason and a way back, not one line of text. The sign-in page has no navigation around it.
 - After an import the card says what to do next: confirm the new accounts, fill in the ticks of new instruments. Failures and the import log read as sentences. A ref that is taken, a file sent twice and a day that has not started say so too.
 - The review language can be set when the in-app AI is off, because assistants connected over MCP use it.
+
+### App
+
+- Signing out now tells the journal to stop sending notifications to this phone.
+- "Hide amounts until unlocked" now also covers notifications: the money in their text is masked, and the expanded card hides its numbers.
+- Numbers grow with the text size set on the phone, and rows rearrange to fit.
+- Trade prices show the right decimals for each instrument, and a trade's planned target shows beside its stop and risk.
+- Money looks the same everywhere, as in the web app: 36871.95, not 36.871,95.
+- Opening the app no longer claims the journal is out of reach while it is still connecting.
+- A burst of fills is one refresh instead of many, which saves battery and data.
+- The note, plan and balance editors ask before throwing away what you typed.
+- The stop time in the day plan is picked from a clock.
+- Cancelling Face ID leaves you at the Unlock button instead of asking again at once, and a pairing link opened while the app is locked waits for the unlock.
+- The expanded notification no longer cuts off its title or shows Seen and Open twice.
+- Accounts can be read offline without having opened them first, and an account that is not set up says where to confirm it.
+- Pull down to refresh on every detail screen, larger buttons, and a light tap when a save, Seen or Accept went through.
 
 ## 2.30.1, 2026-12-13
 

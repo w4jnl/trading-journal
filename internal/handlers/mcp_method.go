@@ -51,7 +51,7 @@ func (h *Handlers) registerMCPMethod(s *mcpserver.MCPServer) {
 		mcpgo.WithResourceDescription("The mistakes and emotions a review may name, each with the evidence its description asks for."),
 		mcpgo.WithMIMEType("application/json")), h.mcpLabelsResource)
 	s.AddResource(mcpgo.NewResource(mcpResLessons, "The trader's lessons",
-		mcpgo.WithResourceDescription("The open lessons of the last thirty days grouped by mistake, most repeated first, and every lesson of the last ninety days."),
+		mcpgo.WithResourceDescription("The open lessons (not yet marked learned) grouped by mistake, most repeated first, and every lesson of the last ninety days."),
 		mcpgo.WithMIMEType("application/json")), h.mcpLessonsResource)
 	s.AddResource(mcpgo.NewResource(mcpResPlaybooks, "The trader's playbooks",
 		mcpgo.WithResourceDescription("Every active strategy with its full playbook."),
@@ -83,10 +83,10 @@ func (h *Handlers) registerMCPMethod(s *mcpserver.MCPServer) {
 	), h.mcpGetReviewMethod)
 	addTool(s, mcpgo.NewTool("list_lessons",
 		mcpgo.WithReadOnlyHintAnnotation(true),
-		mcpgo.WithDescription("The trader's lessons ledger: what their reviews concluded, newest first. open=true keeps the open lessons of the last thirty days grouped by mistake (most repeated first); from/to bound the days otherwise (default the last ninety days). Read it before a review so a lesson that recurs is named as recurring, not reworded."),
+		mcpgo.WithDescription("The trader's lessons ledger: what their reviews concluded, newest first. open=true keeps only the open lessons (not yet marked learned), grouped by mistake (most repeated first); from/to bound the days otherwise (default the last ninety days). Read it before a review so a lesson that recurs is named as recurring, not reworded."),
 		mcpgo.WithString("from", mcpgo.Description("First day YYYY-MM-DD (inclusive).")),
 		mcpgo.WithString("to", mcpgo.Description("Last day YYYY-MM-DD (inclusive).")),
-		mcpgo.WithBoolean("open", mcpgo.Description("Only the open lessons of the last thirty days, grouped by mistake.")),
+		mcpgo.WithBoolean("open", mcpgo.Description("Only the open lessons (not yet marked learned), grouped by mistake.")),
 	), h.mcpListLessons)
 }
 
@@ -144,7 +144,7 @@ func (h *Handlers) mcpLessonsResource(ctx context.Context, req mcpgo.ReadResourc
 func (h *Handlers) mcpPlaybooksResource(ctx context.Context, req mcpgo.ReadResourceRequest) ([]mcpgo.ResourceContents, error) {
 	var list []map[string]any
 	if h.Queries != nil {
-		if strats, err := h.Queries.ListActiveStrategies(ctx, userID(ctx)); err == nil {
+		if strats, err := h.rq().ListActiveStrategies(ctx, userID(ctx)); err == nil {
 			for _, s := range strats {
 				list = append(list, map[string]any{"id": s.ID, "name": s.Name, "playbook": s.Body})
 			}
@@ -161,8 +161,7 @@ func (h *Handlers) lessonsLedger(ctx context.Context, from, to string, openOnly 
 		return out
 	}
 	now := time.Now().In(h.localTZ())
-	since := now.AddDate(0, 0, -openLessonDays).Format("2006-01-02")
-	out["open"] = h.openLessons(ctx, since)
+	out["open"] = h.openLessons(ctx)
 	if openOnly {
 		return out
 	}
@@ -172,7 +171,7 @@ func (h *Handlers) lessonsLedger(ctx context.Context, from, to string, openOnly 
 	if to == "" {
 		to = now.Format("2006-01-02")
 	}
-	rows, err := h.Queries.ListLessonsBetween(ctx, models.ListLessonsBetweenParams{UserID: userID(ctx), Day: from, Day_2: to})
+	rows, err := h.rq().ListLessonsBetween(ctx, models.ListLessonsBetweenParams{UserID: userID(ctx), Day: from, Day_2: to})
 	if err != nil {
 		return out
 	}

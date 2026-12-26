@@ -191,7 +191,7 @@ struct TodayWidgetPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("TODAY").font(Brand.text(10, weight: .medium)).foregroundStyle(Brand.dark.fgMuted)
-            Text(Formatting.money(cache.net)).font(Brand.mono(family == .systemSmall ? 26 : 24, bold: true)).foregroundStyle(cache.net < 0 ? Brand.dark.neg : Brand.dark.pos)
+            Text(Formatting.money(cache.net)).font(Brand.fixedMono(family == .systemSmall ? 26 : 24, bold: true)).foregroundStyle(cache.net < 0 ? Brand.dark.neg : Brand.dark.pos)
             Text("\(cache.trades) trades · \(cache.openCount) open").font(Brand.text(11)).foregroundStyle(Brand.dark.fgMuted)
         }
         .padding(14)

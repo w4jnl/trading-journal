@@ -79,7 +79,7 @@ func (h *Handlers) ibkrGatewayFromPath(w http.ResponseWriter, r *http.Request) (
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return models.IbkrGateway{}, false
 	}
-	gw, err := h.Queries.GetIbkrGateway(r.Context(), models.GetIbkrGatewayParams{ID: id, UserID: userID(r.Context())})
+	gw, err := h.rq().GetIbkrGateway(r.Context(), models.GetIbkrGatewayParams{ID: id, UserID: userID(r.Context())})
 	if err != nil {
 		http.Error(w, "gateway not found", http.StatusNotFound)
 		return models.IbkrGateway{}, false
@@ -169,7 +169,7 @@ func (h *Handlers) AccountsLivesyncReset(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	acct, err := h.Queries.GetAccountByID(ctx, models.GetAccountByIDParams{ID: id, UserID: userID(ctx)})
+	acct, err := h.rq().GetAccountByID(ctx, models.GetAccountByIDParams{ID: id, UserID: userID(ctx)})
 	if err != nil {
 		http.Error(w, "account not found", http.StatusNotFound)
 		return

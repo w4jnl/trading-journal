@@ -1,5 +1,5 @@
 // admin_users.go — /admin/users page + the inline action handlers.
-// All routes here are mounted behind auth.RequireAdmin in main.go.
+// All routes here are mounted behind auth.RequireAdmin in cmd/server.
 package handlers
 
 import (
@@ -20,7 +20,7 @@ import (
 // actions. The list is the source of truth; every action returns here.
 func (h *Handlers) AdminUsersPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	users, err := h.Queries.ListUsers(ctx)
+	users, err := h.rq().ListUsers(ctx)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list users: %w", err))
 		return
@@ -63,7 +63,7 @@ func (h *Handlers) AdminUsersCreate(w http.ResponseWriter, r *http.Request) {
 		redirectAdminUsers(w, r, "", "password must be at least 8 characters")
 		return
 	}
-	if _, err := h.Queries.GetUserByUsername(ctx, username); err == nil {
+	if _, err := h.rq().GetUserByUsername(ctx, username); err == nil {
 		redirectAdminUsers(w, r, "", fmt.Sprintf("user %q already exists", username))
 		return
 	} else if !errors.Is(err, sql.ErrNoRows) {
@@ -157,13 +157,13 @@ func (h *Handlers) toggleUserField(w http.ResponseWriter, r *http.Request, field
 
 	// Safety: don't demote / deactivate the last active admin.
 	if target == 0 {
-		row, err := h.Queries.GetUserByID(ctx, id)
+		row, err := h.rq().GetUserByID(ctx, id)
 		if err != nil {
 			h.serverError(w, fmt.Errorf("lookup: %w", err))
 			return
 		}
 		if row.IsAdmin != 0 && row.IsActive != 0 {
-			n, err := h.Queries.CountAdmins(ctx)
+			n, err := h.rq().CountAdmins(ctx)
 			if err != nil {
 				h.serverError(w, fmt.Errorf("count admins: %w", err))
 				return
@@ -204,7 +204,7 @@ func (h *Handlers) AdminUsersDelete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	row, err := h.Queries.GetUserByID(ctx, id)
+	row, err := h.rq().GetUserByID(ctx, id)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("lookup: %w", err))
 		return
@@ -215,7 +215,7 @@ func (h *Handlers) AdminUsersDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if row.IsAdmin != 0 && row.IsActive != 0 {
-		n, err := h.Queries.CountAdmins(ctx)
+		n, err := h.rq().CountAdmins(ctx)
 		if err != nil {
 			h.serverError(w, fmt.Errorf("count admins: %w", err))
 			return
@@ -245,7 +245,7 @@ func (h *Handlers) AdminUsersDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 // siblingImportsDir derives <importsRoot>/<leaf> by treating h.UploadsDir
-// as "<importsRoot>/uploads" (the convention main.go enforces). Handlers
+// as "<importsRoot>/uploads" (the convention cmd/server enforces). Handlers
 // don't currently hold the imports root directly, so this avoids a
 // constructor change.
 func (h *Handlers) siblingImportsDir(leaf string) string {

@@ -13,8 +13,30 @@ struct PlanEditView: View {
     @State private var error: String?
     /// When the fields opened from a draft kept on this phone: the time it was kept.
     @State private var keptAt: Date?
+    /// The plan as the sheet opened on it, or as last kept on this phone: what differs from it is
+    /// nowhere else yet.
+    @State private var safe: DayPlanSave?
 
     private var draftKey: String { Drafts.key(plan: day) }
+
+    /// The plan as the fields stand.
+    private var fields: DayPlanSave {
+        var d = draft
+        d.maxTrades = Int(maxTrades.trimmingCharacters(in: .whitespaces)) ?? 0
+        d.maxLoss = PlanMath.parse(maxLoss) ?? 0
+        return d
+    }
+
+    /// Puts a plan in the fields, as the state nothing is lost against.
+    private func show(_ d: DayPlanSave) {
+        draft = d
+        maxTrades = d.maxTrades > 0 ? String(d.maxTrades) : ""
+        maxLoss = Formatting.field(d.maxLoss)
+        safe = fields
+    }
+
+    /// What switching the stop time on starts from: the session's close in the trading timezone.
+    private var close: String { client.today.map { Formatting.clock($0.session.rthEnd, tz: $0.tz) } ?? "16:00" }
 
     /// A model's draft, when given, fills the rules, levels and notes the plan does not have.
     /// A draft kept on this phone (a save that met no answer) comes before both.
@@ -32,6 +54,7 @@ struct PlanEditView: View {
             if let l = ai.levels, !l.isEmpty { d.levels = l }
             if let n = ai.notes, !n.isEmpty { d.notes = n }
         }
+        d.stopTime = StopTime.clean(d.stopTime)
         _draft = State(initialValue: d)
     }
 
@@ -50,8 +73,10 @@ struct PlanEditView: View {
                     LabeledContent("Max trades") {
                         TextField("none", text: $maxTrades).keyboardType(.numberPad).multilineTextAlignment(.trailing).font(Brand.mono(15))
                     }
-                    LabeledContent("Stop time") {
-                        TextField("HH:MM", text: $draft.stopTime).keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing).font(Brand.mono(15))
+                    Toggle("Stop time", isOn: Binding(get: { !draft.stopTime.isEmpty }, set: { draft.stopTime = $0 ? close : "" })).tint(Brand.accent)
+                    if let at = StopTime.date(draft.stopTime) {
+                        DatePicker("No new trades after", selection: Binding(get: { at }, set: { draft.stopTime = StopTime.text($0) }), displayedComponents: .hourAndMinute)
+                            .environment(\.timeZone, .gmt)
                     }
                     LabeledContent("Max loss") {
                         TextField("none", text: $maxLoss).keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(Brand.mono(15))
@@ -63,9 +88,7 @@ struct PlanEditView: View {
                         HStack {
                             Text("A draft kept on this phone at \(StaleBanner.when(keptAt, tz: client.tz)); not saved to the journal yet.")
                             Button("Discard it") {
-                                draft = DayPlanSave(day: day, plan: plan)
-                                maxTrades = draft.maxTrades > 0 ? String(draft.maxTrades) : ""
-                                maxLoss = draft.maxLoss > 0 ? String(format: "%g", draft.maxLoss) : ""
+                                show(DayPlanSave(day: day, plan: plan))
                                 Drafts.clear(draftKey)
                                 self.keptAt = nil
                             }
@@ -85,19 +108,15 @@ struct PlanEditView: View {
             .navigationTitle(plan == nil ? "Write the plan" : "Edit the plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(busy ? "Saving…" : "Save") { Task { await save() } }.disabled(busy) }
             }
-            .onAppear {
-                maxTrades = draft.maxTrades > 0 ? String(draft.maxTrades) : ""
-                maxLoss = draft.maxLoss > 0 ? String(format: "%g", draft.maxLoss) : ""
-            }
+            .discardGuard(safe.map { $0 != fields } ?? false)
+            .onAppear { if safe == nil { show(draft) } }
         }
     }
 
     private func save() async {
-        draft.maxTrades = Int(maxTrades.trimmingCharacters(in: .whitespaces)) ?? 0
-        draft.maxLoss = Double(maxLoss.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) ?? 0
+        draft = fields
         busy = true
         defer { busy = false }
         do {
@@ -107,6 +126,7 @@ struct PlanEditView: View {
         } catch {
             if Client.isReachability(error) {
                 Drafts.save(draft, draftKey)
+                safe = draft
                 keptAt = .now
                 self.error = "The journal is out of reach. Your plan is kept on this phone; save again when it answers."
             } else {
@@ -154,7 +174,11 @@ struct PositionPlanEditView: View {
     @State private var error: String?
     /// When the fields opened from a draft kept on this phone: the time it was kept.
     @State private var keptAt: Date?
+    /// The fields as the sheet opened on them, or as last kept on this phone: what differs from
+    /// them is nowhere else yet.
+    @State private var safe: [String]?
 
+    private var fields: [String] { [stop, target, thesis, allLegs ? "all" : "one"] }
     private var stopValue: Double? { PlanMath.parse(stop) }
     private var targetValue: Double? { PlanMath.parse(target) }
     private var draftKey: String { Drafts.key(positionPlan: position.accountId, symbol: position.symbol) }
@@ -175,7 +199,7 @@ struct PositionPlanEditView: View {
                         Text(Formatting.money(PlanMath.risk(stop: stopValue, position: p).map { -$0 })).font(Brand.mono(15)).foregroundStyle(stopValue == nil ? Brand.fgSubtle : Brand.negText)
                     }
                     LabeledContent("R:R") {
-                        Text(PlanMath.rewardRisk(stop: stopValue, target: targetValue, avgEntry: p.avgEntry).map { String(format: "%.1f", $0) } ?? "—").font(Brand.mono(15))
+                        Text(Formatting.ratio(PlanMath.rewardRisk(stop: stopValue, target: targetValue, avgEntry: p.avgEntry))).font(Brand.mono(15))
                     }
                     if PlanMath.stopIsWrongSide(stop: stopValue, position: p) {
                         Text("That stop is on the wrong side of a \(p.direction.label) entry at \(Formatting.price(p.avgEntry, tickSize: p.tickSize)).").font(Brand.text(12, relativeTo: .caption)).foregroundStyle(Brand.warnText)
@@ -186,7 +210,7 @@ struct PositionPlanEditView: View {
                     if let keptAt {
                         HStack {
                             Text("A draft kept on this phone at \(StaleBanner.when(keptAt, tz: client.tz)); not saved to the journal yet.")
-                            Button("Discard it") { fromPosition(); Drafts.clear(draftKey); self.keptAt = nil }
+                            Button("Discard it") { fromPosition(); Drafts.clear(draftKey); self.keptAt = nil; safe = fields }
                         }
                     } else {
                         Text("Risk is |entry − stop| × \(Formatting.qty(p.pointValue)) a point × \(Formatting.qty(p.qty)). The server snaps the stop to the \(Formatting.price(p.tickSize, tickSize: p.tickSize)) tick.")
@@ -212,13 +236,15 @@ struct PositionPlanEditView: View {
             .navigationTitle(p.hasPlan ? "Edit the plan" : "Set the plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(busy ? "Saving…" : "Save") { Task { await save() } }
                         .disabled(busy || (stopValue == nil && !stop.isEmpty) || (targetValue == nil && !target.isEmpty))
                 }
             }
+            .discardGuard(safe.map { $0 != fields } ?? false)
             .onAppear {
+                guard safe == nil else { return }
+                defer { safe = fields }
                 if let kept = Drafts.load(PositionPlanSave.self, draftKey) {
                     stop = kept.value.stop.map { Formatting.price($0, tickSize: p.tickSize) } ?? ""
                     target = kept.value.target.map { Formatting.price($0, tickSize: p.tickSize) } ?? ""
@@ -251,6 +277,7 @@ struct PositionPlanEditView: View {
         } catch {
             if Client.isReachability(error) {
                 Drafts.save(planBody, draftKey)
+                safe = fields
                 keptAt = .now
                 self.error = "The journal is out of reach. Your plan is kept on this phone; save again when it answers."
             } else {

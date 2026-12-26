@@ -9,21 +9,41 @@ enum Formatting {
         return String(format: "%+.2f", v == 0 ? 0 : v)
     }
 
-    /// Money with no decimals and a sign, for the Island and small widgets.
+    /// Money with no decimals and a sign, where the space is fixed: the Island, the widgets, the calendar's cells.
     nonisolated static func moneyShort(_ v: Double?) -> String {
         guard let v else { return "—" }
         return String(format: "%+.0f", v == 0 ? 0 : v)
     }
 
-    /// Money with thousands separators and no sign, for balances and equity.
-    nonisolated static func balance(_ v: Double?) -> String {
-        guard let v else { return "—" }
-        let f = NumberFormatter()
-        f.numberStyle = .decimal
-        f.minimumFractionDigits = 2
-        f.maximumFractionDigits = 2
-        return f.string(from: NSNumber(value: v)) ?? String(format: "%.2f", v)
+    /// What a figure that is not known reads as.
+    static let unknown = "—"
+
+    /// A balance or an equity as the web app shows it: two decimals, a point, no grouping. Not a
+    /// result, so no plus sign.
+    nonisolated static func balance(_ v: Double?) -> String { amount(v) }
+
+    /// A cost: "12.40", no sign.
+    nonisolated static func fee(_ v: Double?) -> String { amount(v) }
+
+    /// A distance in points: "3.25".
+    nonisolated static func points(_ v: Double?) -> String { amount(v) }
+
+    nonisolated private static func amount(_ v: Double?) -> String {
+        guard let v else { return unknown }
+        return String(format: "%.2f", v == 0 ? 0 : v)
     }
+
+    /// Reward over risk: "2.4"; nil is "—".
+    nonisolated static func ratio(_ v: Double?) -> String {
+        guard let v else { return unknown }
+        return String(format: "%.1f", v)
+    }
+
+    /// A figure on a chart's axis: whole money, no grouping.
+    nonisolated static func axis(_ v: Double) -> String { String(format: "%.0f", v == 0 ? 0 : v) }
+
+    /// A number as an editor's field starts with it: no trailing zeros, empty for none.
+    nonisolated static func field(_ v: Double) -> String { v > 0 ? String(format: "%.10g", v) : "" }
 
     /// A price at the instrument's tick: 7766.25, 7766.5 → "7766.25", "7766.50".
     nonisolated static func price(_ v: Double?, tickSize: Double = 0.25) -> String {
@@ -91,6 +111,12 @@ enum Formatting {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: d)
+    }
+
+    /// "2026-10-15" written out and on the calendar: what a day route and the API's dates look like.
+    nonisolated static func isDay(_ s: String) -> Bool {
+        guard s.count == 10, let d = parseDay(s, tz: .gmt) else { return false }
+        return day(d, tz: .gmt) == s
     }
 
     /// "2026-10-15" → a Date at the trading day's midnight, nil for anything else.

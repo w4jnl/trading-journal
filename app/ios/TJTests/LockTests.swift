@@ -1,6 +1,7 @@
 // The app lock's pure decisions: when a return to the foreground asks, what Settings offers.
 import Foundation
 import LocalAuthentication
+import SwiftUI
 import Testing
 @testable import TradingJournal
 
@@ -76,11 +77,104 @@ struct LockTests {
         #expect(next.lockEnabled && next.lockGraceSeconds == 300 && !next.lockOnLaunch)
     }
 
+    @Test func whatEndedAPromptDecidesWhetherItComesBack() {
+        #expect(LockGate.answer(LAError(.userCancel)) == .refused && LockGate.answer(LAError(.authenticationFailed)) == .refused)
+        #expect(LockGate.answer(LAError(.systemCancel)) == .interrupted && LockGate.answer(LAError(.notInteractive)) == .interrupted)
+        #expect(LockGate.answer(nil) == .refused)
+    }
+
     @Test func hideAmountsReadsTheAppGroupFlag() {
         let d = UserDefaults(suiteName: "nl.w4j.tradingjournal.tests.privacy")!
         d.removePersistentDomain(forName: "nl.w4j.tradingjournal.tests.privacy")
-        #expect(!Privacy.hideAmounts(defaults: d), "off by default: the Lock Screen shows the figures")
+        #expect(!Privacy.hideAmounts(defaults: d, mirror: false), "off by default: the Lock Screen shows the figures")
+        #expect(Privacy.hideAmounts(defaults: d, mirror: true), "an extension without the App Group reads the keychain's copy")
         d.set(true, forKey: Privacy.key)
         #expect(Privacy.hideAmounts(defaults: d))
+    }
+}
+
+/// The gate over a scripted prompt: when it asks, and what waits for the unlock.
+@MainActor
+struct LockGateTests {
+    /// Answers each prompt with the next of `answers`, the last one for good.
+    private final class Owner {
+        var answers: [LockGate.Answer]
+        var asked = 0
+        init(_ a: LockGate.Answer...) { answers = a }
+        func answer() -> LockGate.Answer {
+            asked += 1
+            return answers.count > 1 ? answers.removeFirst() : answers[0]
+        }
+    }
+
+    private func gate(_ o: Owner) -> LockGate { LockGate(ask: { _ in o.answer() }) }
+
+    private func phase(_ g: LockGate, _ p: ScenePhase, enabled: Bool = true, grace: LockGrace = .after(.zero)) async {
+        g.scene(p, enabled: enabled, grace: grace, onLaunch: true)
+        await g.prompt?.value
+    }
+
+    @Test func aCancelledPromptDoesNotComeBackByItself() async {
+        let o = Owner(.refused, .refused, .owner), g = gate(o)
+        await phase(g, .active)
+        #expect(o.asked == 1 && g.locked, "a launch asks")
+        await phase(g, .inactive) // the prompt's own bounce
+        await phase(g, .active)
+        #expect(o.asked == 1 && g.locked, "cancelled: the Unlock button is the way in")
+        await phase(g, .background)
+        await phase(g, .active)
+        #expect(o.asked == 2 && g.locked, "a real return asks again")
+        await g.unlock()
+        #expect(o.asked == 3 && !g.locked && g.isOpen)
+    }
+
+    @Test func stillLockedAfterAShortAbsenceAsks() async {
+        let o = Owner(.refused, .owner), g = gate(o)
+        await phase(g, .active, grace: .after(.seconds(3600)))
+        await phase(g, .background, grace: .after(.seconds(3600)))
+        await phase(g, .active, grace: .after(.seconds(3600)))
+        #expect(o.asked == 2 && !g.locked, "back within the grace, but it never was unlocked")
+    }
+
+    @Test func aPromptTheSystemTookAwayComesBack() async {
+        let o = Owner(.interrupted, .owner), g = gate(o)
+        await phase(g, .active)
+        #expect(o.asked == 1 && g.locked)
+        await phase(g, .active)
+        #expect(o.asked == 2 && !g.locked)
+    }
+
+    @Test func aPairingLinkWaitsForTheUnlock() async throws {
+        let pair = try #require(URL(string: "tj://pair?server=https%3A%2F%2Fj.example.net&code=AB7Q-K2MN"))
+        let trade = try #require(URL(string: "tj://open/trade/5"))
+        let o = Owner(.refused, .owner), g = gate(o)
+        #expect(!g.admits(pair), "a cold start: nothing decided yet")
+        await phase(g, .active)
+        #expect(g.locked && !g.admits(pair) && g.pendingURL == pair)
+        #expect(g.admits(trade) && g.pendingURL == pair, "a link that only shows goes through, under the cover")
+        #expect(g.takePending() == nil, "still locked")
+        await g.unlock()
+        #expect(g.isOpen && g.takePending() == pair)
+        #expect(g.pendingURL == nil && g.takePending() == nil, "once")
+        #expect(g.admits(pair), "open: it goes through at once")
+    }
+
+    @Test func aLinkBeforeTheReturnIsDecidedWaits() async throws {
+        let pair = try #require(URL(string: "tj://pair?server=https%3A%2F%2Fj.example.net&code=AB7Q-K2MN"))
+        let g = gate(Owner(.owner))
+        await phase(g, .active, grace: .after(.seconds(3600)))
+        await phase(g, .background, grace: .after(.seconds(3600)))
+        #expect(!g.admits(pair), "covered: the link can arrive before the scene is active")
+        await phase(g, .active, grace: .after(.seconds(3600)))
+        #expect(g.takePending() == pair, "within the grace no prompt was needed")
+    }
+
+    @Test func withoutTheLockNothingWaits() async throws {
+        let pair = try #require(URL(string: "tj://pair"))
+        let o = Owner(.refused), g = gate(o)
+        await phase(g, .active, enabled: false)
+        #expect(g.isOpen && g.admits(pair) && o.asked == 0)
+        await phase(g, .inactive, enabled: false)
+        #expect(g.admits(pair))
     }
 }

@@ -41,12 +41,13 @@
   {{if .BestFound}}<span>Best rule here: stop <strong class="num">{{printf "%g" .BestStop}}</strong>{{if .BestTgt}}, target <strong class="num">{{printf "%g" .BestTgt}}</strong>{{else}}, no target{{end}}{{if $.F.TimeStop}}, out after {{$.F.TimeStop}} min{{end}}</span>{{end}}
 </div>
 
+{{with .NoTicks}}<div class="flash warn mb-16" role="status">{{.}} has no tick size yet, so its stops and targets are fixed steps in points, not fitted to your trades. <a href="/commissions">Set it up</a></div>{{end}}
 <div class="card lab-grid-card">
   <table class="lab-grid">
-    <thead><tr><th class="lab-corner">stop ↓ · target →</th>{{range .Targets}}<th class="num">{{if .}}{{printf "%g" .}} pts{{else}}no target{{end}}</th>{{end}}</tr></thead>
+    <thead><tr><th scope="col" class="lab-corner">stop ↓ · target →</th>{{range .Targets}}<th scope="col" class="num">{{if .}}{{printf "%g" .}} pts{{else}}no target{{end}}</th>{{end}}</tr></thead>
     <tbody>
       {{range $i, $row := .Grid}}
-      <tr><th class="num">{{printf "%g" (index $.Res.Stops $i)}} pts</th>
+      <tr><th scope="row" class="num">{{printf "%g" (index $.Res.Stops $i)}} pts</th>
         {{range $row}}
         <td class="lab-cell{{if and $.Res.BestFound (eq .Stop $.Res.BestStop) (eq .Target $.Res.BestTgt)}} lab-best{{end}}"
             title="{{.N}} decisions · {{.Both}} decided inside one bar (counted as the stop) · {{.Unresolved}} reached neither level · total {{printf "%+.2f" .Total}} pts">
