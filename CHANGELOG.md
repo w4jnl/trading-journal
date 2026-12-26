@@ -13,6 +13,7 @@ built against it carries the same marketing version.
 - Download CSV on Trades gives every closed trade of the current filters, not only the page you see: times, prices, P&L, plan, R, MAE and MFE, tag, strategy and copy set.
 - An API key for an agent can be given an end date when you make it. Existing keys never expire.
 - Only the paired phone can mark a guardrail nudge as seen through the API; an agent key gets 403, so a script cannot hide a warning from you.
+- Built with Go 1.27.5. Building from source needs Go 1.27.
 
 ## 2.31.1, 2026-12-26
 

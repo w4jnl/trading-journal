@@ -19,7 +19,7 @@ JSON API + a rendered chart PNG and prints `RESULT: ALL PASS`. All paths below
 are relative to the repo root.
 
 ## Prerequisites
-- Go 1.26+ (verified `go1.26.2`). No CGO / C toolchain.
+- Go 1.27+ (verified `go1.27.5`). No CGO / C toolchain.
 - `sqlite3`, `curl`. (`shasum`/`sha256sum` for the key step — the driver picks
   whichever exists.)
 - Outbound network to Yahoo Finance — only for the optional chart-PNG step.
@@ -102,7 +102,7 @@ the agent path uses proxy auth + the API instead.
   hit `localhost` that resolved to `::1` (use `127.0.0.1`).
 - `chart.png` returns 404 → no cached bars / no Yahoo network. That's a SKIP, not
   a failure (the driver reports it as such).
-- `go build` errors on language version → needs Go 1.26+ (`go version`).
+- `go build` errors on language version → needs Go 1.27+ (`go version`).
 
 ## Test (the project's own suite)
 ```bash

@@ -41,7 +41,7 @@ the server; the phone app needs iOS 18 and is built from source with your own Ap
    sudo chown -R 65532:65532 data imports oi_dashboard     # the image runs as uid 65532
    docker compose pull && docker compose up -d
    ```
-   Or from source, with Go 1.26 or newer and no cgo:
+   Or from source, with Go 1.27 or newer and no cgo:
    ```sh
    make build                                # or: go build -o trading-journal ./cmd/server
    cp config.example.yaml config.yaml

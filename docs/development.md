@@ -2,7 +2,7 @@
 
 [‹ README](../README.md)
 
-Go 1.26 or newer, no cgo, no JavaScript build. The iOS app needs Xcode and xcodegen on a Mac.
+Go 1.27 or newer, no cgo, no JavaScript build. The iOS app needs Xcode and xcodegen on a Mac.
 
 ```sh
 make build        # ./trading-journal from ./cmd/server, version from the git tag
