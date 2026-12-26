@@ -140,27 +140,7 @@ func journalLabelPatterns(f journalFilters, labels map[int64]map[string][]string
 	if len(counts) == 0 {
 		return nil
 	}
-	base := url.Values{}
-	base.Set("from", f.fromStr)
-	base.Set("to", f.toStr)
-	for _, v := range f.scopes {
-		base.Add("scope", v)
-	}
-	for _, v := range f.tags {
-		base.Add("tag", v)
-	}
-	for _, id := range f.strategies {
-		base.Add("strategy", strconv.FormatInt(id, 10))
-	}
-	if f.strategyNone {
-		base.Add("strategy", "none")
-	}
-	f.labelValues(base)
-	for _, k := range []string{"from", "to"} {
-		if base.Get(k) == "" {
-			base.Del(k)
-		}
-	}
+	base := f.values()
 	toggleURL := func(kind, key string, active bool) string {
 		v := url.Values{}
 		param := kind // "mistake" | "emotion"

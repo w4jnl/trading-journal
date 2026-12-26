@@ -308,6 +308,7 @@ Query parameters (all optional):
 
 | Param | Type | Notes |
 |---|---|---|
+| `q` | text | Entries containing every word, or `"quoted phrase"`, in their notes, strategy, symbol or account; case does not matter; at most 200 characters |
 | `scope` | `day` \| `week` \| `trade` \| `group` | Repeatable (e.g. `?scope=day&scope=week`) |
 | `from` | `YYYY-MM-DD` | Inclusive lower bound on entry date |
 | `to` | `YYYY-MM-DD` | Inclusive upper bound |

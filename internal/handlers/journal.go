@@ -36,7 +36,11 @@ func (h *Handlers) JournalFeed(w http.ResponseWriter, r *http.Request) {
 
 	filters := parseJournalFilters(r, tz)
 
-	rows, err := listJournalFeedFiltered(ctx, h.rdb(), filters, 100)
+	limit := journalFeedLimit
+	if filters.q != "" {
+		limit = journalSearchLimit // a search is for the old ones
+	}
+	rows, err := listJournalFeedFiltered(ctx, h.rdb(), filters, limit)
 	if err != nil {
 		h.serverError(w, fmt.Errorf("list feed: %w", err))
 		return
@@ -98,7 +102,8 @@ func (h *Handlers) JournalFeed(w http.ResponseWriter, r *http.Request) {
 		Tag       string
 		Strategy  string // assigned strategy name, "" when none
 		Body      string
-		Mistakes  []string // review label keys (internal/journal vocabulary)
+		Excerpt   template.HTML // the text around the match; "" without a search
+		Mistakes  []string      // review label keys (internal/journal vocabulary)
 		Emotions  []string
 		// The AI review's open proposals that still apply, shown dashed;
 		// they are accepted or dismissed on the note itself.
@@ -123,6 +128,9 @@ func (h *Handlers) JournalFeed(w http.ResponseWriter, r *http.Request) {
 			Body:     row.Body,
 			Mistakes: entryLabels[row.ID][journal.KindMistake],
 			Emotions: entryLabels[row.ID][journal.KindEmotion],
+		}
+		if len(filters.terms) > 0 {
+			fi.Excerpt = searchSnippet(row.Body, filters.terms, 180)
 		}
 		if row.Tag != nil {
 			fi.Tag = *row.Tag
@@ -222,6 +230,10 @@ func (h *Handlers) JournalFeed(w http.ResponseWriter, r *http.Request) {
 		filterCount++
 	}
 
+	// The search box is its own form: it carries the other filters along.
+	keep := filters.values()
+	keep.Del("q")
+
 	activeChips := buildJournalActiveChips(filters, stratName)
 	patterns := journalLabelPatterns(filters, entryLabels)
 
@@ -231,6 +243,9 @@ func (h *Handlers) JournalFeed(w http.ResponseWriter, r *http.Request) {
 		"Items":               items,
 		"Today":               todayStr,
 		"ThisWeek":            thisWeekStr,
+		"Search":              filters.q,
+		"KeepFilters":         keep,
+		"Capped":              len(rows) == limit,
 		"FilterFrom":          filters.fromStr,
 		"FilterTo":            filters.toStr,
 		"ScopeSelected":       filters.scopeSet, // map[string]bool — used by checkboxes
@@ -266,27 +281,7 @@ type journalActiveChip struct {
 // buildJournalActiveChips renders one chip per active filter value, each with a
 // RemoveURL that drops only that value (other active filters persist).
 func buildJournalActiveChips(f journalFilters, stratName map[int64]string) []journalActiveChip {
-	// Materialize the current params, then a helper clones-minus-one.
-	base := url.Values{}
-	if f.fromStr != "" {
-		base.Set("from", f.fromStr)
-	}
-	if f.toStr != "" {
-		base.Set("to", f.toStr)
-	}
-	for _, s := range f.scopes {
-		base.Add("scope", s)
-	}
-	for _, t := range f.tags {
-		base.Add("tag", t)
-	}
-	for _, id := range f.strategies {
-		base.Add("strategy", strconv.FormatInt(id, 10))
-	}
-	if f.strategyNone {
-		base.Add("strategy", "none")
-	}
-	f.labelValues(base)
+	base := f.values() // removeURL clones it minus one value
 	removeURL := func(key, val string) string {
 		v := url.Values{}
 		for k, vals := range base {
@@ -307,6 +302,9 @@ func buildJournalActiveChips(f journalFilters, stratName map[int64]string) []jou
 	tagLabels := map[string]string{"good": "Good", "neutral": "Neutral", "bad": "Bad", "untagged": "Untagged"}
 
 	var chips []journalActiveChip
+	if f.q != "" {
+		chips = append(chips, journalActiveChip{"“" + f.q + "”", removeURL("q", f.q)})
+	}
 	if f.fromStr != "" {
 		chips = append(chips, journalActiveChip{"From " + f.fromStr, removeURL("from", f.fromStr)})
 	}
@@ -344,29 +342,7 @@ func buildJournalActiveChips(f journalFilters, stratName map[int64]string) []jou
 // exportQueryString re-emits the active filters as a URL query string so the
 // "Download .md" / "Print" buttons preserve the user's filter state. Empty
 // when nothing is active — the buttons then export everything.
-func exportQueryString(f journalFilters) string {
-	v := url.Values{}
-	if f.fromStr != "" {
-		v.Set("from", f.fromStr)
-	}
-	if f.toStr != "" {
-		v.Set("to", f.toStr)
-	}
-	for _, s := range f.scopes {
-		v.Add("scope", s)
-	}
-	for _, t := range f.tags {
-		v.Add("tag", t)
-	}
-	for _, id := range f.strategies {
-		v.Add("strategy", strconv.FormatInt(id, 10))
-	}
-	if f.strategyNone {
-		v.Add("strategy", "none")
-	}
-	f.labelValues(v)
-	return v.Encode()
-}
+func exportQueryString(f journalFilters) string { return f.values().Encode() }
 
 // journalFilters carries the parsed feed filters: date range + scope + tag +
 // strategy.
@@ -392,10 +368,13 @@ type journalFilters struct {
 	mistakeSet  map[string]bool
 	emotionSet  map[string]bool
 	mistakeNone bool
+	// q is the search as typed, terms what it must match (journal_search.go).
+	q     string
+	terms []string
 }
 
 func (f journalFilters) active() bool {
-	return f.from != nil || f.to != nil || len(f.scopes) > 0 || len(f.tags) > 0 ||
+	return f.q != "" || f.from != nil || f.to != nil || len(f.scopes) > 0 || len(f.tags) > 0 ||
 		len(f.strategies) > 0 || f.strategyNone || len(f.mistakes) > 0 || len(f.emotions) > 0 || f.mistakeNone
 }
 
@@ -435,6 +414,7 @@ func (f *journalFilters) addLabelFilter(kind, key string) {
 // from the request.
 func parseJournalFilters(r *http.Request, tz *time.Location) journalFilters {
 	f := newJournalFilters()
+	f.setSearch(r.URL.Query().Get("q"))
 	if v := strings.TrimSpace(r.URL.Query().Get("from")); v != "" {
 		if t, err := time.ParseInLocation("2006-01-02", v, tz); err == nil {
 			f.from = &t
@@ -648,7 +628,11 @@ func listJournalFeedFiltered(ctx context.Context, db *sql.DB, f journalFilters, 
 	      WHERE ` + w.sql() + `
 	      ORDER BY je.entry_date DESC, je.id DESC
 	      LIMIT ?`
-	args := append(w.args, limit)
+	sqlLimit := limit
+	if len(f.terms) > 0 {
+		sqlLimit = -1 // the search below decides which rows count
+	}
+	args := append(w.args, sqlLimit)
 
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -666,6 +650,12 @@ func listJournalFeedFiltered(ctx context.Context, db *sql.DB, f journalFilters, 
 			&r.AccountName, &r.StrategyName,
 		); err != nil {
 			return nil, err
+		}
+		if !r.matchesSearch(f.terms) {
+			continue
+		}
+		if len(out) == limit {
+			break
 		}
 		out = append(out, r)
 	}
@@ -1476,6 +1466,9 @@ func (h *Handlers) JournalExportPDF(w http.ResponseWriter, r *http.Request) {
 // filters, used in the export's header line. Empty when nothing is set.
 func filterDescription(f journalFilters) string {
 	var parts []string
+	if f.q != "" {
+		parts = append(parts, "search: "+f.q)
+	}
 	if f.fromStr != "" || f.toStr != "" {
 		from, to := f.fromStr, f.toStr
 		if from == "" {

@@ -99,7 +99,8 @@ trades you assemble (`⌘D` on a multi-trade selection). Every view has the same
 (so analytics can tell you what "moved the stop" costs), a strategy on trade and group notes, a
 markdown editor (paste screenshots, drag-drop images, built-in templates, recall of prior
 entries, `⌘P` live preview, `⌘S` save) and the related-trades panel. Images are stored as
-attachments next to the database. The feed filters by scope, tag, mood, strategy, label and
+attachments next to the database. The search box on the feed finds the notes that contain every
+word you type, or a "quoted phrase", in the text, strategy, symbol or account. The feed filters by scope, tag, mood, strategy, label and
 period, and a filter on a value also lists the entries where the AI review suggests it (shown
 as a dashed chip). Exports to Markdown and PDF take the same filters.
 
@@ -206,7 +207,8 @@ folder. Both are off unless configured.
 ## Keyboard and palette
 
 `⌘K` opens the command palette: pages, recent pages, symbol jumps (type `MNQ` to land on
-`/trades?symbol_root=MNQ`) and date keywords (`today`, `last week`). Light and dark themes are
+`/trades?symbol_root=MNQ`), date keywords (`today`, `last week`) and, for anything else you type,
+a search of the journal. Light and dark themes are
 persisted per browser, or forced with `?theme=light|dark`.
 
 ## On the phone
