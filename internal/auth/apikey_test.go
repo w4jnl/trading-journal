@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/w4jnl/trading-journal/internal/db/dbtest"
 	"github.com/w4jnl/trading-journal/internal/models"
@@ -123,5 +124,26 @@ func TestAPIKeyMiddleware(t *testing.T) {
 	_, _ = db.Exec(`UPDATE api_keys SET revoked_at = CURRENT_TIMESTAMP WHERE key_sha256 = ?`, sha)
 	if code := call(full); code != http.StatusUnauthorized {
 		t.Errorf("revoked key: code=%d, want 401", code)
+	}
+}
+
+// Through the real column, so the stored form of the date is what is compared.
+func TestAPIKeyExpiry(t *testing.T) {
+	q := models.New(apikeyTestDB(t))
+	a := &APIKeyAuth{Queries: q}
+	for _, c := range []struct {
+		name   string
+		in     time.Duration
+		reason string
+	}{{"tomorrow", 24 * time.Hour, ""}, {"in a minute", time.Minute, ""}, {"a second ago", -time.Second, "API key expired"}} {
+		full, prefix, sha, _ := GenerateAPIKey()
+		at := time.Now().Add(c.in)
+		if _, err := q.CreateAPIKey(context.Background(), models.CreateAPIKeyParams{UserID: 1, Name: c.name, KeyPrefix: prefix, KeySha256: sha, ExpiresAt: &at}); err != nil {
+			t.Fatal(err)
+		}
+		u, _, reason := a.authenticate(httptest.NewRequest("GET", "/api/v1", nil), full)
+		if reason != c.reason || (u == nil) != (c.reason != "") {
+			t.Errorf("%s: user %v, reason %q, want %q", c.name, u, reason, c.reason)
+		}
 	}
 }

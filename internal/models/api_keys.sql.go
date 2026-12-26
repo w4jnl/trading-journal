@@ -11,21 +11,23 @@ import (
 )
 
 const createAPIKey = `-- name: CreateAPIKey :one
-INSERT INTO api_keys (user_id, name, key_prefix, key_sha256, kind, device_name)
-VALUES (?, ?, ?, ?, ?, ?)
-RETURNING id, user_id, name, key_prefix, key_sha256, created_at, last_used_at, revoked_at, kind, device_name
+INSERT INTO api_keys (user_id, name, key_prefix, key_sha256, kind, device_name, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+RETURNING id, user_id, name, key_prefix, key_sha256, created_at, last_used_at, revoked_at, kind, device_name, expires_at
 `
 
 type CreateAPIKeyParams struct {
-	UserID     int64   `json:"user_id"`
-	Name       string  `json:"name"`
-	KeyPrefix  string  `json:"key_prefix"`
-	KeySha256  string  `json:"key_sha256"`
-	Kind       string  `json:"kind"`
-	DeviceName *string `json:"device_name"`
+	UserID     int64      `json:"user_id"`
+	Name       string     `json:"name"`
+	KeyPrefix  string     `json:"key_prefix"`
+	KeySha256  string     `json:"key_sha256"`
+	Kind       string     `json:"kind"`
+	DeviceName *string    `json:"device_name"`
+	ExpiresAt  *time.Time `json:"expires_at"`
 }
 
 // kind is 'agent' or 'device'; device_name names the phone of a device key.
+// expires_at NULL = never.
 func (q *Queries) CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (ApiKey, error) {
 	row := q.db.QueryRowContext(ctx, createAPIKey,
 		arg.UserID,
@@ -34,6 +36,7 @@ func (q *Queries) CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (Api
 		arg.KeySha256,
 		arg.Kind,
 		arg.DeviceName,
+		arg.ExpiresAt,
 	)
 	var i ApiKey
 	err := row.Scan(
@@ -47,6 +50,7 @@ func (q *Queries) CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (Api
 		&i.RevokedAt,
 		&i.Kind,
 		&i.DeviceName,
+		&i.ExpiresAt,
 	)
 	return i, err
 }
@@ -72,6 +76,7 @@ SELECT k.id         AS key_id,
        k.key_prefix AS key_prefix,
        k.kind       AS key_kind,
        k.created_at AS key_created_at,
+       k.expires_at AS key_expires_at,
        u.username,
        COALESCE(u.display_name, u.username) AS display_name,
        COALESCE(u.email, '')                AS email,
@@ -83,24 +88,25 @@ WHERE k.key_sha256 = ? AND k.revoked_at IS NULL
 `
 
 type GetAPIKeyBySHA256Row struct {
-	KeyID        int64     `json:"key_id"`
-	UserID       int64     `json:"user_id"`
-	KeyName      string    `json:"key_name"`
-	KeyPrefix    string    `json:"key_prefix"`
-	KeyKind      string    `json:"key_kind"`
-	KeyCreatedAt time.Time `json:"key_created_at"`
-	Username     string    `json:"username"`
-	DisplayName  string    `json:"display_name"`
-	Email        string    `json:"email"`
-	IsAdmin      int64     `json:"is_admin"`
-	IsActive     int64     `json:"is_active"`
+	KeyID        int64      `json:"key_id"`
+	UserID       int64      `json:"user_id"`
+	KeyName      string     `json:"key_name"`
+	KeyPrefix    string     `json:"key_prefix"`
+	KeyKind      string     `json:"key_kind"`
+	KeyCreatedAt time.Time  `json:"key_created_at"`
+	KeyExpiresAt *time.Time `json:"key_expires_at"`
+	Username     string     `json:"username"`
+	DisplayName  string     `json:"display_name"`
+	Email        string     `json:"email"`
+	IsAdmin      int64      `json:"is_admin"`
+	IsActive     int64      `json:"is_active"`
 }
 
 // Auth lookup. Joins users (COALESCE so display_name/email come back as plain
 // strings, mirroring GetSession) so the middleware builds the context user in
 // one round-trip. Only non-revoked keys resolve; is_active lets the middleware
-// also reject deactivated users. NOTE: if an expires_at column is added later,
-// AND it here: AND (k.expires_at IS NULL OR k.expires_at > CURRENT_TIMESTAMP).
+// also reject deactivated users, and expires_at lets it tell a client that its
+// key has expired.
 func (q *Queries) GetAPIKeyBySHA256(ctx context.Context, keySha256 string) (GetAPIKeyBySHA256Row, error) {
 	row := q.db.QueryRowContext(ctx, getAPIKeyBySHA256, keySha256)
 	var i GetAPIKeyBySHA256Row
@@ -111,6 +117,7 @@ func (q *Queries) GetAPIKeyBySHA256(ctx context.Context, keySha256 string) (GetA
 		&i.KeyPrefix,
 		&i.KeyKind,
 		&i.KeyCreatedAt,
+		&i.KeyExpiresAt,
 		&i.Username,
 		&i.DisplayName,
 		&i.Email,
@@ -121,7 +128,7 @@ func (q *Queries) GetAPIKeyBySHA256(ctx context.Context, keySha256 string) (GetA
 }
 
 const listAPIKeysForUser = `-- name: ListAPIKeysForUser :many
-SELECT id, user_id, name, key_prefix, kind, device_name, created_at, last_used_at, revoked_at
+SELECT id, user_id, name, key_prefix, kind, device_name, created_at, last_used_at, revoked_at, expires_at
 FROM api_keys
 WHERE user_id = ?
 ORDER BY created_at DESC, id DESC
@@ -137,6 +144,7 @@ type ListAPIKeysForUserRow struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	LastUsedAt *time.Time `json:"last_used_at"`
 	RevokedAt  *time.Time `json:"revoked_at"`
+	ExpiresAt  *time.Time `json:"expires_at"`
 }
 
 // Newest first; includes revoked keys so the settings UI can show their state.
@@ -159,6 +167,7 @@ func (q *Queries) ListAPIKeysForUser(ctx context.Context, userID int64) ([]ListA
 			&i.CreatedAt,
 			&i.LastUsedAt,
 			&i.RevokedAt,
+			&i.ExpiresAt,
 		); err != nil {
 			return nil, err
 		}

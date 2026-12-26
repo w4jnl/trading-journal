@@ -50,6 +50,7 @@ type ApiKey struct {
 	RevokedAt  *time.Time `json:"revoked_at"`
 	Kind       string     `json:"kind"`
 	DeviceName *string    `json:"device_name"`
+	ExpiresAt  *time.Time `json:"expires_at"`
 }
 
 type AssetClass struct {

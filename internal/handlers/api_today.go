@@ -77,6 +77,9 @@ func (h *Handlers) APINudgesList(w http.ResponseWriter, r *http.Request) {
 
 // APINudgeSeen: POST /api/v1/nudges/{id}/seen - the trader acknowledged it.
 func (h *Handlers) APINudgeSeen(w http.ResponseWriter, r *http.Request) {
+	if !h.requireDeviceKey(w, r) {
+		return
+	}
 	ctx := r.Context()
 	id, ok := apiPathID(r)
 	if !ok {
@@ -96,6 +99,9 @@ func (h *Handlers) APINudgeSeen(w http.ResponseWriter, r *http.Request) {
 
 // APINudgesSeen: POST /api/v1/nudges/seen {"ids": [...]} - several at once.
 func (h *Handlers) APINudgesSeen(w http.ResponseWriter, r *http.Request) {
+	if !h.requireDeviceKey(w, r) {
+		return
+	}
 	ctx := r.Context()
 	var in struct {
 		IDs []int64 `json:"ids"`

@@ -11,6 +11,8 @@ built against it carries the same marketing version.
 - `trading-journal restore <backup.tar.gz>` puts a backup back in one step, instead of five by hand. It checks the archive first, refuses while the server runs, and sets the current files aside instead of overwriting them. `-check` only verifies an archive.
 - The journal has a search box. It finds the notes that contain every word, or a "quoted phrase", in the text, strategy, symbol or account, shows the passage with the match marked, and works together with the filters and the exports. The command palette (⌘K) offers it for anything you type; the API and the MCP tool `list_journal` take `q`.
 - Download CSV on Trades gives every closed trade of the current filters, not only the page you see: times, prices, P&L, plan, R, MAE and MFE, tag, strategy and copy set.
+- An API key for an agent can be given an end date when you make it. Existing keys never expire.
+- Only the paired phone can mark a guardrail nudge as seen through the API; an agent key gets 403, so a script cannot hide a warning from you.
 
 ## 2.31.1, 2026-12-26
 

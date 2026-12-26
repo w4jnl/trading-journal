@@ -5813,7 +5813,7 @@
     "/nudges/seen": {
       "post": {
         "operationId": "markNudgesSeen",
-        "summary": "Mark several nudges seen",
+        "summary": "Mark several nudges seen (device key)",
         "requestBody": {
           "required": true,
           "content": {
@@ -5860,6 +5860,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Needs a device key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5867,7 +5877,7 @@
     "/nudges/{id}/seen": {
       "post": {
         "operationId": "markNudgeSeen",
-        "summary": "Mark a nudge seen (the trader acknowledged it)",
+        "summary": "Mark a nudge seen (the trader acknowledged it) (device key)",
         "parameters": [
           {
             "name": "id",
@@ -5893,6 +5903,16 @@
                       "type": "boolean"
                     }
                   }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs a device key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
