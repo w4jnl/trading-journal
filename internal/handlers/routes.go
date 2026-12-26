@@ -31,6 +31,7 @@ func (h *Handlers) registerTrading(mux *http.ServeMux) {
 	mux.HandleFunc("POST /import/upload", h.ImportUpload)
 	mux.HandleFunc("POST /import/assign", h.ImportAssign)
 	mux.HandleFunc("GET /trades", h.TradesPage)
+	mux.HandleFunc("GET /trades/export.csv", h.TradesExportCSV)
 	mux.HandleFunc("GET /trades/{id}", h.TradeDetail)
 	mux.HandleFunc("GET /trades/sets/{id}", h.TradeSetDetail)
 	mux.HandleFunc("POST /trades/sets/{id}/journal", h.TradeSetJournal)

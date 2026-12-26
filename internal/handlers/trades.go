@@ -192,24 +192,10 @@ func (h *Handlers) TradesPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// If the account filter targets a retired account (e.g., a bookmarked URL
-	// from before the account was retired), auto-enable retired visibility so
-	// the page isn't empty. Without this the default `account_id IN (active)`
-	// clause intersects with `account_id IN (retired)` and returns zero rows.
-	retiredAutoOn := false
-	if filters.Account.Active && !filters.IncludeRetired {
-		retired, rerr := h.retiredAccountSet(ctx)
-		if rerr != nil {
-			h.serverError(w, fmt.Errorf("retired set: %w", rerr))
-			return
-		}
-		for _, id := range filters.Account.AccountIDs {
-			if retired[id] {
-				filters.IncludeRetired = true
-				retiredAutoOn = true
-				break
-			}
-		}
+	retiredAutoOn, err := h.showTargetedRetired(ctx, &filters)
+	if err != nil {
+		h.serverError(w, err)
+		return
 	}
 
 	view := h.tradesView(r, isFragment)
@@ -335,6 +321,7 @@ func (h *Handlers) TradesPage(w http.ResponseWriter, r *http.Request) {
 		"Units":            units,
 		"CurrentURL":       pageURL(r),
 		"ViewTradesQS":     template.URL(viewQuery(r, "")),
+		"ExportQS":         template.URL(exportQuery(r)),
 		"ViewSetsQS":       template.URL(viewQuery(r, "sets")),
 		"Sort":             filters.Sort,
 		"Dir":              filters.Dir,
@@ -725,6 +712,28 @@ func (h *Handlers) TradeJournalSave(w http.ResponseWriter, r *http.Request) {
 		q.Set("back", v)
 	}
 	http.Redirect(w, r, fmt.Sprintf("/journal/trade/%d?%s", tradeID, q.Encode()), http.StatusSeeOther)
+}
+
+// showTargetedRetired turns retired visibility on when the account filter
+// targets a retired account (e.g., a bookmarked URL from before the account
+// was retired), so the list isn't empty. Without this the default
+// `account_id IN (active)` clause intersects with `account_id IN (retired)`
+// and returns zero rows. Reports whether it did.
+func (h *Handlers) showTargetedRetired(ctx context.Context, f *tradeFilters) (bool, error) {
+	if !f.Account.Active || f.IncludeRetired {
+		return false, nil
+	}
+	retired, err := h.retiredAccountSet(ctx)
+	if err != nil {
+		return false, fmt.Errorf("retired set: %w", err)
+	}
+	for _, id := range f.Account.AccountIDs {
+		if retired[id] {
+			f.IncludeRetired = true
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // listTradesFiltered + countTradesFiltered build a SQL WHERE clause from

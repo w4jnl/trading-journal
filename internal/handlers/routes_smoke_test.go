@@ -144,6 +144,7 @@ func (f *smokeFixture) routes() []smokeRoute {
 		{"/{$}", hf(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/dashboard", http.StatusFound) }), true, ""},
 		{"/import", hf(h.ImportPage), true, ""},
 		{"/trades", hf(h.TradesPage), true, ""},
+		{"/trades/export.csv", hf(h.TradesExportCSV), true, ""},
 		{"/trades/{id}", hf(h.TradeDetail), true, ""},
 		{"/trades/sets/{id}", hf(h.TradeSetDetail), true, ""},
 		{"/positions/{account}/{symbol}", hf(h.PositionSheet), true, ""},

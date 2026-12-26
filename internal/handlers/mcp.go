@@ -142,10 +142,11 @@ func (h *Handlers) registerMCPTools(s *mcpserver.MCPServer) {
 
 	addTool(s, mcpgo.NewTool("list_journal",
 		mcpgo.WithReadOnlyHintAnnotation(true),
-		mcpgo.WithDescription("List the caller's journal entries (summary rows) for a day or range, optionally filtered by scope, tag, or a review label (mistake / emotion key; mistake=none means no mistake logged). Rows carry their labels. Newest first."),
+		mcpgo.WithDescription("List the caller's journal entries (summary rows) for a day or range, optionally filtered by text (q), scope, tag, or a review label (mistake / emotion key; mistake=none means no mistake logged). Rows carry their labels. Newest first."),
 		mcpgo.WithString("day", mcpgo.Description("Single day: YYYY-MM-DD or today|yesterday|last; sets from=to=day.")),
 		mcpgo.WithString("from", mcpgo.Description("Range start YYYY-MM-DD or today|yesterday|last (inclusive).")),
 		mcpgo.WithString("to", mcpgo.Description("Range end YYYY-MM-DD or today|yesterday|last (inclusive).")),
+		mcpgo.WithString("q", mcpgo.Description("Only entries containing every word (or \"quoted phrase\") in their notes, strategy, symbol or account; case does not matter.")),
 		mcpgo.WithString("scope", mcpgo.Enum("day", "week", "trade", "group")),
 		mcpgo.WithString("tag", mcpgo.Enum("good", "neutral", "bad", "untagged")),
 		mcpgo.WithString("mistake", mcpgo.Description("Only entries carrying this mistake key, or none.")),
@@ -441,6 +442,7 @@ func (h *Handlers) mcpListJournal(ctx context.Context, req mcpgo.CallToolRequest
 	if f.from, f.to, err = h.mcpDays(ctx, req); err != nil {
 		return fail(err)
 	}
+	f.setSearch(req.GetString("q", ""))
 	for _, l := range []struct{ kind, key string }{{journal.KindMistake, "mistake"}, {journal.KindEmotion, "emotion"}} {
 		v := strings.ToLower(strings.TrimSpace(req.GetString(l.key, "")))
 		if v == "" {

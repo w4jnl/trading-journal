@@ -3690,6 +3690,15 @@
         "summary": "List journal entries (summary rows).",
         "parameters": [
           {
+            "name": "q",
+            "in": "query",
+            "description": "Only entries containing every word, or \"quoted phrase\", in their notes, strategy, symbol or account. Case does not matter.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
             "name": "scope",
             "in": "query",
             "schema": {
