@@ -33,6 +33,8 @@ type Options struct {
 	ConfigPath  string         // config.yaml path (the -config flag value)
 	ImportsRoot string         // cfg.Imports.Root; processed/ + failed/ are archived
 	DB          *sql.DB        // shared connection; VACUUM INTO runs on it
+	// Report, when set, hears how every scheduled run ended (nil = fine).
+	Report func(error)
 }
 
 var archiveDateRe = regexp.MustCompile(`^backup-(\d{4}-\d{2}-\d{2})\.tar\.gz$`)
@@ -48,9 +50,16 @@ const keepPreMigrate = 3
 // archive already exists), then fires daily at o.Hour local time until ctx is
 // cancelled. Backup failures are logged, never fatal.
 func Schedule(ctx context.Context, o Options) {
-	if err := RunOnce(ctx, o); err != nil {
-		slog.Error("startup backup failed", "err", err)
+	run := func(what string) {
+		err := RunOnce(ctx, o)
+		if err != nil {
+			slog.Error(what+" backup failed", "err", err)
+		}
+		if o.Report != nil {
+			o.Report(err)
+		}
 	}
+	run("startup")
 	for {
 		next := nextRun(time.Now().In(o.Loc), o.Hour, o.Loc)
 		timer := time.NewTimer(time.Until(next))
@@ -59,11 +68,42 @@ func Schedule(ctx context.Context, o Options) {
 			timer.Stop()
 			return
 		case <-timer.C:
-			if err := RunOnce(ctx, o); err != nil {
-				slog.Error("scheduled backup failed", "err", err)
-			}
+			run("scheduled")
 		}
 	}
+}
+
+// Archive is one daily archive on disk.
+type Archive struct {
+	Name    string
+	Size    int64
+	Written time.Time
+}
+
+// Newest returns the newest daily archive in dir and how many there are; the
+// zero Archive when there is none (or no directory yet).
+func Newest(dir string) (Archive, int, error) {
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return Archive{}, 0, nil
+	}
+	if err != nil {
+		return Archive{}, 0, err
+	}
+	var newest Archive
+	n := 0
+	for _, e := range entries { // sorted by name, so by date
+		if e.IsDir() || !archiveDateRe.MatchString(e.Name()) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue // pruned since the listing
+		}
+		n++
+		newest = Archive{Name: e.Name(), Size: info.Size(), Written: info.ModTime()}
+	}
+	return newest, n, nil
 }
 
 // nextRun returns the next instant at hour:00:00 local time strictly after now.

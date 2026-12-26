@@ -40,6 +40,7 @@ type app struct {
 	cfg        config.Config
 	tz         *time.Location
 	backupOpts backup.Options
+	backupLast backup.Outcome
 
 	conn     *sql.DB // the single writer connection
 	rconn    *sql.DB // the read-only pool
@@ -129,6 +130,7 @@ func (a *app) openDatabase(cfgPath string) error {
 		ConfigPath:  cfgPath,
 		ImportsRoot: a.cfg.Imports.Root,
 		DB:          a.conn,
+		Report:      a.backupLast.Record,
 	}
 	// A schema change is the one moment a rollback needs the exact prior
 	// state, and the daily archive may already be hours old (or taken after
@@ -521,6 +523,8 @@ func (a *app) buildHandlers() error {
 		IbkrSync:         a.ibkr,
 		PairLimiter:      auth.NewAttemptLimiter(),
 		Push:             a.push,
+		InboxDir:         filepath.Join(a.cfg.Imports.Root, "inbox"),
+		Backup:           handlers.BackupState{Enabled: a.cfg.Backup.Enabled, Dir: a.cfg.Backup.Dir, Last: a.backupLast.Last},
 	}
 
 	// LocalAuth's login template uses the existing renderPage pipeline so

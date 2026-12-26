@@ -57,6 +57,21 @@ func (q *Queries) CreateSyncLog(ctx context.Context, arg CreateSyncLogParams) (S
 	return i, err
 }
 
+const lastMotiveWaveImportAt = `-- name: LastMotiveWaveImportAt :one
+SELECT synced_at FROM sync_log
+WHERE sync_type = 'motivewave_csv' AND status = 'success'
+ORDER BY id DESC LIMIT 1
+`
+
+// When any user last imported a MotiveWave export; what a fill mail failed
+// to deliver before that is taken as covered by the export.
+func (q *Queries) LastMotiveWaveImportAt(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRowContext(ctx, lastMotiveWaveImportAt)
+	var synced_at time.Time
+	err := row.Scan(&synced_at)
+	return synced_at, err
+}
+
 const listLastAPISyncPerAccount = `-- name: ListLastAPISyncPerAccount :many
 SELECT s.account_id, s.synced_at, s.status, s.message, s.execs_added
 FROM sync_log s
@@ -144,6 +159,121 @@ func (q *Queries) ListLastSyncByType(ctx context.Context, userID *int64) ([]Sync
 			&i.Message,
 			&i.SyncedAt,
 			&i.UserID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLatestAPISyncs = `-- name: ListLatestAPISyncs :many
+SELECT s.id, s.user_id, u.username, s.sync_type, s.account_id, a.name AS account_name, a.active,
+       s.synced_at, s.status, s.message
+FROM sync_log s
+JOIN (
+    SELECT MAX(l.id) AS id FROM sync_log l
+    WHERE l.sync_type IN ('topstepx_api', 'ibkr_api')
+    GROUP BY l.user_id, l.sync_type, l.account_id
+) latest ON latest.id = s.id
+JOIN users u ON u.id = s.user_id AND u.is_active = 1
+LEFT JOIN accounts a ON a.id = s.account_id
+ORDER BY u.username, s.sync_type, a.name
+`
+
+type ListLatestAPISyncsRow struct {
+	ID          int64     `json:"id"`
+	UserID      *int64    `json:"user_id"`
+	Username    string    `json:"username"`
+	SyncType    string    `json:"sync_type"`
+	AccountID   *int64    `json:"account_id"`
+	AccountName *string   `json:"account_name"`
+	Active      *int64    `json:"active"`
+	SyncedAt    time.Time `json:"synced_at"`
+	Status      string    `json:"status"`
+	Message     *string   `json:"message"`
+}
+
+// The newest API-sync row per user, type and account over all users, for the
+// admin status page. Rows without an account are sign-in failures.
+func (q *Queries) ListLatestAPISyncs(ctx context.Context) ([]ListLatestAPISyncsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLatestAPISyncs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLatestAPISyncsRow
+	for rows.Next() {
+		var i ListLatestAPISyncsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Username,
+			&i.SyncType,
+			&i.AccountID,
+			&i.AccountName,
+			&i.Active,
+			&i.SyncedAt,
+			&i.Status,
+			&i.Message,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLatestFileImports = `-- name: ListLatestFileImports :many
+SELECT s.user_id, u.username, s.synced_at, s.status, s.source_file, s.message
+FROM sync_log s
+JOIN (
+    SELECT MAX(l.id) AS id FROM sync_log l
+    WHERE l.sync_type NOT IN ('topstepx_api', 'ibkr_api')
+    GROUP BY l.user_id
+) latest ON latest.id = s.id
+JOIN users u ON u.id = s.user_id AND u.is_active = 1
+ORDER BY u.username
+`
+
+type ListLatestFileImportsRow struct {
+	UserID     *int64    `json:"user_id"`
+	Username   string    `json:"username"`
+	SyncedAt   time.Time `json:"synced_at"`
+	Status     string    `json:"status"`
+	SourceFile *string   `json:"source_file"`
+	Message    *string   `json:"message"`
+}
+
+// The newest file import per user, for the admin status page.
+func (q *Queries) ListLatestFileImports(ctx context.Context) ([]ListLatestFileImportsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLatestFileImports)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLatestFileImportsRow
+	for rows.Next() {
+		var i ListLatestFileImportsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Username,
+			&i.SyncedAt,
+			&i.Status,
+			&i.SourceFile,
+			&i.Message,
 		); err != nil {
 			return nil, err
 		}

@@ -150,6 +150,17 @@ func (r *Reviews) EntryPending(entryID int64) bool {
 	return ok
 }
 
+// Counts returns how many reviews are queued or running and how many failed
+// with nobody having looked at them yet, over all users.
+func (r *Reviews) Counts() (pending, failed int) {
+	if r == nil {
+		return 0, 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.pending), len(r.failed)
+}
+
 // TradePending reports whether a pending review covers tradeID.
 func (r *Reviews) TradePending(tradeID int64) bool {
 	if r == nil {

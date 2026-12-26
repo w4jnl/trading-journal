@@ -95,6 +95,17 @@ func (t *Tasks) Pending(key string) bool {
 	return ok
 }
 
+// Counts returns how many tasks are queued or running and how many failed
+// with nobody having looked at them yet, over all users.
+func (t *Tasks) Counts() (pending, failed int) {
+	if t == nil {
+		return 0, 0
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.pending), len(t.failed)
+}
+
 // TakeError returns and forgets the error of the user's last task under key.
 func (t *Tasks) TakeError(userID int64, key string) string {
 	if t == nil {

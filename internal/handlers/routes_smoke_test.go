@@ -196,6 +196,7 @@ func (f *smokeFixture) routes() []smokeRoute {
 		{"/gex/{market}", hf(h.GEXPage), false, ""},
 		{"/admin/users", hf(h.AdminUsersPage), true, ""},
 		{"/admin/transactions", hf(h.AdminTransactionsPage), true, ""},
+		{"/admin/status", hf(h.AdminStatusPage), true, ""},
 		{"/admin/market-data", hf(h.AdminMarketDataPage), true, ""},
 	}
 }

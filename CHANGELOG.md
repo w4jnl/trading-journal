@@ -3,6 +3,12 @@
 The server and the phone app share one version: a release tag names the server, and the app
 built against it carries the same marketing version.
 
+## Unreleased
+
+### Server
+
+- Admins have a Status page: the daily backup, the MotiveWave fill mails, each TopstepX and IBKR connection, file imports and AI jobs, each with its last run and what is wrong with it. The number of problems shows on every page, next to Status in the sidebar. It also lists what only the log knew before: a fill mail that could not be read or booked, a missed backup, a file left in the import folder.
+
 ## 2.31.1, 2026-12-26
 
 ### Server

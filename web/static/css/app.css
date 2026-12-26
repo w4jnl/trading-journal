@@ -1959,6 +1959,16 @@ body[data-ai="off"] .ai-action { display: none !important; }
              background: var(--neg-text); color: var(--on-neg); font-size: var(--fs-11); font-weight: var(--fw-bold); line-height: 18px;
              text-align: center; display: inline-block; }
 
+.nav-badge--warn { background: var(--warn-text); color: var(--bg); }
+
+/* Admin status page: one row per background job. */
+.status-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.status-row { display: grid; grid-template-columns: 110px 170px 1fr; gap: 4px 14px; padding: 12px 0; border-top: 1px solid var(--border); align-items: start; }
+.status-row:first-child { border-top: 0; }
+.status-row__name { font-weight: var(--fw-semibold); }
+.status-row__detail { margin: 4px 0 0; padding: 0; list-style: none; color: var(--fg-muted); font-size: var(--fs-13); overflow-wrap: anywhere; }
+@media (max-width: 700px) { .status-row { grid-template-columns: 1fr; } }
+
 /* Open-positions panel (dashboard + reconcile header) + shared list rows. */
 .open-pos { margin: 12px 0 16px; padding: 12px 14px; }
 .open-pos--flat { border-color: var(--pos); }

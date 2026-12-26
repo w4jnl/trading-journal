@@ -33,6 +33,7 @@ import (
 	"github.com/w4jnl/trading-journal/internal/livedata"
 	"github.com/w4jnl/trading-journal/internal/marketdata"
 	"github.com/w4jnl/trading-journal/internal/models"
+	"github.com/w4jnl/trading-journal/internal/mwmail"
 	"github.com/w4jnl/trading-journal/internal/oauth"
 	"github.com/w4jnl/trading-journal/internal/positions"
 	"github.com/w4jnl/trading-journal/internal/push"
@@ -186,6 +187,23 @@ type Handlers struct {
 	// be attributed to any account.
 	MWEmailArchiveDir string
 
+	// MWEmailState, when the listener is enabled, says whether it runs and
+	// what its last failure was; for the status page.
+	MWEmailState func() mwmail.State
+	// MWIngest: captured fills are booked, not only archived.
+	MWIngest bool
+
+	// Backup is how the daily backup is set up and ended last; for the
+	// status page.
+	Backup BackupState
+
+	// InboxDir is the watched import folder; "" hides it on the status page.
+	InboxDir string
+
+	statusMu    sync.Mutex
+	statusAt    time.Time
+	statusCount int
+
 	// MWFillDomain is mw_email.address_domain when the listener is enabled:
 	// the domain of the per-user fill addresses Settings generates. "" hides
 	// the card.
@@ -257,6 +275,12 @@ func (h *Handlers) renderPage(w http.ResponseWriter, r *http.Request, page strin
 					if n, err := h.rq().CountOpenPositions(r.Context(), u.ID); err == nil {
 						m["OpenPositionCount"] = n
 					}
+				}
+			}
+			// Admins see on every page that a background job needs a look.
+			if u, ok := m["CurrentUser"].(*auth.User); ok && u != nil && u.IsAdmin {
+				if _, exists := m["StatusProblems"]; !exists {
+					m["StatusProblems"] = h.statusProblems(r.Context())
 				}
 			}
 			// AI buttons: the server can run AI, but this user has no provider
