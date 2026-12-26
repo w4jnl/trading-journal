@@ -134,7 +134,7 @@ func backupStatus(b BackupState, now time.Time) statusRow {
 	}
 	row.At = newest.Written
 	if count > 0 {
-		row.Text = fmt.Sprintf("Newest archive %s, %s; %d daily archives kept.", newest.Name, sizeLabel(newest.Size), count)
+		row.Text = fmt.Sprintf("Newest archive %s, %s; %s kept.", newest.Name, sizeLabel(newest.Size), countOf(count, "daily archive"))
 	}
 	switch {
 	case runErr != nil:
