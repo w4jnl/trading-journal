@@ -174,13 +174,11 @@ func TestReplayedFillCreatesNoAccount(t *testing.T) {
 	}
 	// The outcome the replay journals is the one the card lists as unknown.
 	dir := t.TempDir()
-	for name, body := range map[string]string{
-		"20260727T071933.000000000Z_aaaaaaaaaaaa.eml": string(raw),
-		"replay-state.log": "aaaaaaaaaaaa " + importer.EmailSkippedUnknownAcct + "\n",
-	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.WriteFile(filepath.Join(dir, "20260727T071933.000000000Z_aaaaaaaaaaaa.eml"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "replay-state.log"), []byte("aaaaaaaaaaaa "+importer.EmailSkippedUnknownAcct+"\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 	fx.h.MWEmailArchiveDir = dir
 	if alerts := fx.h.emailFillAlerts(fx.ctx); len(alerts) != 1 || alerts[0].Status != "unknown" || alerts[0].Count != 1 {
