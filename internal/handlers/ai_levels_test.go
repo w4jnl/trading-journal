@@ -92,7 +92,14 @@ func TestPositionSuggestion(t *testing.T) {
 	if body := fx.sheet(t); !strings.Contains(body, "Suggest stop &amp; target") || strings.Contains(body, "Use as plan") {
 		t.Fatalf("fresh sheet should offer the suggestion and nothing to apply")
 	}
+	// Hold the answer until the start page is out: a quick one would already
+	// be on it.
+	gate := make(chan struct{})
+	fp.mu.Lock()
+	fp.gate = gate
+	fp.mu.Unlock()
 	rec := fx.post(t, fx.h.PositionSuggestStart, "/positions/x/y/suggest")
+	close(gate)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Reading the position") {
 		t.Fatalf("start = %d: %s", rec.Code, rec.Body.String())
 	}
