@@ -148,6 +148,54 @@ func TestEmailFillAlertsMismatch(t *testing.T) {
 	}
 }
 
+// A fill the boot replay re-offers never creates its account, which the trader
+// may have deleted since: it waits in the card until claimed. On an account
+// that exists it books, and a mail that has just arrived creates its account.
+func TestReplayedFillCreatesNoAccount(t *testing.T) {
+	fx := newPositionFixture(t)
+	raw, err := os.ReadFile(filepath.Join("..", "mwmail", "testdata", "fill_real_mw.eml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ingest := mwmail.ImporterIngest(fx.svc)
+	owners := func() int {
+		t.Helper()
+		got, err := fx.q.ListAccountsByRefAnyUser(fx.ctx, models.ListAccountsByRefAnyUserParams{ImportSource: "motivewave_csv", Ref: "LFE050-EXAMPLE1-TEST018"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(got)
+	}
+
+	replayed := mwmail.Parse(raw)
+	replayed.Replayed = true
+	if action, err := ingest(fx.ctx, replayed); err != nil || action != importer.EmailSkippedUnknownAcct || owners() != 0 {
+		t.Fatalf("replayed fill for an unknown ref = %q %v, %d accounts; want it skipped and none", action, err, owners())
+	}
+	// The outcome the replay journals is the one the card lists as unknown.
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"20260727T071933.000000000Z_aaaaaaaaaaaa.eml": string(raw),
+		"replay-state.log": "aaaaaaaaaaaa " + importer.EmailSkippedUnknownAcct + "\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fx.h.MWEmailArchiveDir = dir
+	if alerts := fx.h.emailFillAlerts(fx.ctx); len(alerts) != 1 || alerts[0].Status != "unknown" || alerts[0].Count != 1 {
+		t.Errorf("alerts = %+v, want the fill waiting", alerts)
+	}
+
+	if action, err := ingest(fx.ctx, mwmail.Parse(raw)); err != nil || action != importer.EmailInserted || owners() != 1 {
+		t.Fatalf("delivered fill = %q %v, %d accounts; want it booked on a new one", action, err, owners())
+	}
+	replayed.OrderID = "172416727"
+	if action, err := ingest(fx.ctx, replayed); err != nil || action != importer.EmailInserted {
+		t.Errorf("replayed fill for a known ref = %q %v, want it booked", action, err)
+	}
+}
+
 // Confirm on an auto-created row clears its flag in one click, only for the
 // owner and only once firm and type are set.
 func TestAccountsConfirm(t *testing.T) {
