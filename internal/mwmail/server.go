@@ -66,6 +66,16 @@ func (s *Server) Run(ctx context.Context) error {
 	s.archive = arch
 	s.ctx = ctx
 
+	// What the boot sweep replays is listed before the first mail can arrive:
+	// a message delivered while the sweep starts belongs to the live path, and
+	// listing it too would ingest it twice.
+	var leftover []string
+	if s.Ingest != nil {
+		if leftover, err = arch.list(); err != nil {
+			s.logger().Error("mwmail: archive replay listing failed", "err", err)
+		}
+	}
+
 	srv := smtp.NewServer(&backend{server: s})
 	srv.Addr = s.Cfg.ListenAddr
 	srv.Domain = "trading-journal.local"
@@ -142,7 +152,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go func() {
 		defer close(replayDone)
 		if s.Ingest != nil {
-			s.replayArchive(rctx)
+			s.replayArchive(rctx, leftover)
 		}
 		if s.replayed != nil {
 			s.replayed()

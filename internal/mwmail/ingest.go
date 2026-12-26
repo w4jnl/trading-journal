@@ -9,18 +9,13 @@ import (
 	"github.com/w4jnl/trading-journal/internal/importer"
 )
 
-// replayArchive runs archived messages through Parse + Ingest, oldest first,
+// replayArchive runs the archived messages in paths through Parse + Ingest, oldest first,
 // skipping everything the replay journal already records as terminally
 // processed (by a previous replay or the live path) - each capture is
 // attempted once, ever. Recovery counts (inserted/updated) are what the live
 // path missed; read and ingest errors are NOT journaled, so they retry on
 // the next boot.
-func (s *Server) replayArchive(ctx context.Context) {
-	paths, err := s.archive.list()
-	if err != nil {
-		s.logger().Error("mwmail: archive replay listing failed", "err", err)
-		return
-	}
+func (s *Server) replayArchive(ctx context.Context, paths []string) {
 	counts := map[string]int{}
 	mark := func(hash, action string) {
 		if hash == "" { // unrecognizable filename - nothing stable to key on
