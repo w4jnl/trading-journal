@@ -10,6 +10,7 @@ built against it carries the same marketing version.
 - Admins have a Status page: the daily backup, the MotiveWave fill mails, each TopstepX and IBKR connection, file imports and AI jobs, each with its last run and what is wrong with it. The number of problems shows on every page, next to Status in the sidebar. It also lists what only the log knew before: a fill mail that could not be read or booked, a missed backup, a file left in the import folder.
 - `trading-journal restore <backup.tar.gz>` puts a backup back in one step, instead of five by hand. It checks the archive first, refuses while the server runs, and sets the current files aside instead of overwriting them. `-check` only verifies an archive.
 - The journal has a search box. It finds the notes that contain every word, or a "quoted phrase", in the text, strategy, symbol or account, shows the passage with the match marked, and works together with the filters and the exports. The command palette (⌘K) offers it for anything you type; the API and the MCP tool `list_journal` take `q`.
+- Download CSV on Trades gives every closed trade of the current filters, not only the page you see: times, prices, P&L, plan, R, MAE and MFE, tag, strategy and copy set.
 
 ## 2.31.1, 2026-12-26
 

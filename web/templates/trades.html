@@ -377,6 +377,7 @@
   {{if .VisibilityHidden}}
     <span class="retired-toggle-note"><span class="num">{{.VisibilityHidden}}</span> trade{{if ne .VisibilityHidden 1}}s{{end}} on accounts hidden in <a href="/settings">Settings</a> — pick the account in the filter to see them.</span>
   {{end}}
+  {{if .Total}}<a href="/trades/export.csv?{{.ExportQS}}" class="btn btn--secondary btn--sm ml-auto" title="All {{.Total}} trades of this selection, one row each">Download CSV</a>{{end}}
 </div>
 
 {{if eq .View "sets"}}

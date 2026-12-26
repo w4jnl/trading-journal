@@ -15,6 +15,9 @@ instrument's tick size and tick value, never a raw price difference; an unknown 
 created as a stub and its trades show no P&L until an admin sets its ticks on `/commissions`,
 after which everything is recomputed.
 
+**Export.** Download CSV on `/trades` writes every closed trade the filters select, one row per
+trade, with times in the trading timezone.
+
 **Levels, the day map.** `/levels` holds one set of reference levels per market and trading
 day: prior day high, low and close, the overnight and opening range, VWAP, daily ATR bands from
 the session's anchor, floor and Camarilla pivots, prior week and month extremes, swing highs
