@@ -76,7 +76,7 @@ func (a *app) routes(ctx context.Context) (http.Handler, error) {
 		root.Handle("/mcp", endStreamsAt(ctx, noWriteDeadline(mcpMW(maxBody(handlers.MCPMaxBody, debugHTTP(a.h.MCPHandler()))))))
 		slog.Info("MCP server enabled", "path", "/mcp")
 	}
-	root.Handle("/", a.csrf.Middleware(auth.RequireUser(a.authn, a.actAs, a.h.ErrorPages(mux))))
+	root.Handle("/", noMachinePaths(a.csrf.Middleware(auth.RequireUser(a.authn, a.actAs, a.h.ErrorPages(mux)))))
 
 	// Allow the SSO logout redirect (proxy mode) through form-action, so the
 	// sign-out form's 303 to the identity provider isn't blocked by CSP.

@@ -333,6 +333,14 @@ auth:
     # CIDR allowlist for r.RemoteAddr -- requests that don't originate
     # from a trusted proxy are rejected before any header is read.
     trusted_proxies: []
+    # Shared secret the proxy must add in secret_header on the routes it signs
+    # users in for. Without it (or with a wrong one) the identity headers are
+    # ignored, also from a trusted address. Set it when the proxy lets any
+    # path past its sign-in (/api/v1, /mcp, /oauth/token, ...). Empty = not
+    # checked. Make one with "openssl rand -hex 32"; the TJ_AUTH_PROXY_SECRET
+    # environment variable wins over this value.
+    secret: ""
+    secret_header: "X-Auth-Proxy-Secret"
     # Provision unknown users automatically on first sight. Off by default:
     # everyone your SSO lets through would get a journal. Turn it on when
     # that is what you want; otherwise add users with the users CLI or on

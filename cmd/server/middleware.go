@@ -84,6 +84,23 @@ func noWriteDeadline(next http.Handler) http.Handler {
 	})
 }
 
+// noMachinePaths answers 404 for a path under /mcp, /oauth/ or /.well-known/
+// that has no route of its own. A reverse proxy lets those prefixes past its
+// sign-in for the MCP clients, so falling through to the pages would run the
+// identity-header check on a request the proxy never authenticated.
+// /oauth/authorize is a page and stays behind the sign-in.
+func noMachinePaths(pages http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if p != "/oauth/authorize" && (strings.HasPrefix(p, "/mcp") ||
+			strings.HasPrefix(p, "/oauth/") || strings.HasPrefix(p, "/.well-known/")) {
+			http.NotFound(w, r)
+			return
+		}
+		pages.ServeHTTP(w, r)
+	})
+}
+
 // maxBody bounds a request body. The MCP library reads the whole body into
 // memory, and an MCP key is the credential that lives in the most places.
 func maxBody(n int64, next http.Handler) http.Handler {
