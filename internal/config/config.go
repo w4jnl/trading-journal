@@ -460,8 +460,12 @@ type ProxyAuth struct {
 	GroupsHeader      string   `yaml:"groups_header"`
 	AdminGroup        string   `yaml:"admin_group"`
 	TrustedProxies    []string `yaml:"trusted_proxies"`
-	AutoProvision     bool     `yaml:"auto_provision"`
-	LogoutURL         string   `yaml:"logout_url"`
+	// Secret, when set, must arrive in SecretHeader before any identity header
+	// is believed. TJ_AUTH_PROXY_SECRET overrides it.
+	Secret        string `yaml:"secret"`
+	SecretHeader  string `yaml:"secret_header"`
+	AutoProvision bool   `yaml:"auto_provision"`
+	LogoutURL     string `yaml:"logout_url"`
 }
 
 type Server struct {
@@ -505,6 +509,7 @@ func defaults() Config {
 				EmailHeader:  "Remote-Email",
 				GroupsHeader: "Remote-Groups",
 				AdminGroup:   "admin",
+				SecretHeader: "X-Auth-Proxy-Secret",
 			},
 		},
 		Backup:     Backup{Dir: "./backups", Hour: 4, Enabled: true},
@@ -546,6 +551,16 @@ func (c Config) Validate() error {
 		}
 		if a.Proxy.UserHeader == "" {
 			return fmt.Errorf("auth.mode=proxy requires auth.proxy.user_header")
+		}
+		if a.Proxy.Secret != "" {
+			// A header value loses its outer spaces on the way here, so such
+			// a secret could never match and would lock everyone out.
+			if strings.TrimSpace(a.Proxy.Secret) != a.Proxy.Secret {
+				return fmt.Errorf("auth.proxy.secret (TJ_AUTH_PROXY_SECRET) must not start or end with white space")
+			}
+			if strings.TrimSpace(a.Proxy.SecretHeader) == "" {
+				return fmt.Errorf("auth.proxy.secret requires auth.proxy.secret_header")
+			}
 		}
 	default:
 		return fmt.Errorf("auth.mode must be \"local\" or \"proxy\", got %q", a.Mode)
@@ -720,7 +735,7 @@ func (c Config) Validate() error {
 // Load reads cfgPath if it exists, otherwise returns defaults.
 // A missing file is not an error: defaults are sensible for first boot.
 // Environment variables override the YAML for a small allowlist of
-// secret-like fields (TJ_SESSION_SECRET, TJ_AI_API_KEY, TJ_GEX_API_KEY,
+// secret-like fields (TJ_SESSION_SECRET, TJ_AUTH_PROXY_SECRET, TJ_AI_API_KEY, TJ_GEX_API_KEY,
 // TJ_TOPSTEPX_ENC_KEY, TJ_ENCRYPTION_KEY, TJ_APNS_KEY, TJ_MW_EMAIL_SMTP_USERNAME,
 // TJ_MW_EMAIL_SMTP_PASSWORD). Env wins over file so you can ship a checked-in
 // config.yaml and inject the secret at run time (Docker secrets, systemd
@@ -751,6 +766,9 @@ func Load(cfgPath string) (Config, error) {
 
 	if v := os.Getenv("TJ_SESSION_SECRET"); v != "" {
 		cfg.Auth.SessionSecret = v
+	}
+	if v := os.Getenv("TJ_AUTH_PROXY_SECRET"); v != "" {
+		cfg.Auth.Proxy.Secret = v
 	}
 	if v := os.Getenv("TJ_AI_API_KEY"); v != "" {
 		cfg.AI.APIKey = v

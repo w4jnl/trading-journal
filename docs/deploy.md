@@ -51,7 +51,8 @@ app on; the API docs, the OpenAPI servers list and the pairing QR use it.
 Terminate TLS at your proxy and keep `auth.cookie_secure` on. In local mode nothing else is
 needed. In proxy mode (Authelia, oauth2-proxy, Caddy `forward_auth`) set
 `auth.proxy.trusted_proxies` to the proxy's own address and make sure the proxy strips
-client-supplied `Remote-*` headers; [auth.md](auth.md) has the headers and the flow. MCP clients
+client-supplied `Remote-*` headers. If the proxy lets any path past its sign-in, also set
+`auth.proxy.secret`; [auth.md](auth.md) has the headers and the flow. MCP clients
 that sign in through OAuth need `/mcp`, `/oauth/*` and `/.well-known/oauth-*` to bypass the
 proxy's own authentication; [mcp-oauth-setup.md](mcp-oauth-setup.md) has the rules per proxy.
 The MotiveWave SMTP listener and the IBKR gateway are LAN or VPN only; never publish them.
@@ -64,6 +65,7 @@ environment variable that wins over the YAML, for Docker secrets or a systemd `E
 | Config key | Env | Protects |
 | --- | --- | --- |
 | `auth.session_secret` | `TJ_SESSION_SECRET` | sessions, CSRF tokens, the act-as cookie |
+| `auth.proxy.secret` | `TJ_AUTH_PROXY_SECRET` | proxy mode: proof that the proxy signed the user in |
 | `secrets.encryption_key` | `TJ_ENCRYPTION_KEY` | users' AI provider keys and TopstepX credentials (AES-256-GCM) |
 | `ai.api_key`, `gex.api_key`, `topstepx.encryption_key`, `apns.key` or `apns.key_file` | `TJ_AI_API_KEY`, `TJ_GEX_API_KEY`, `TJ_TOPSTEPX_ENC_KEY`, `TJ_APNS_KEY` | the server-wide AI key, the gex-engine token, the older TopstepX key, the APNs key PEM |
 | `mw_email.smtp_username`, `mw_email.smtp_password` | `TJ_MW_EMAIL_SMTP_USERNAME`, `TJ_MW_EMAIL_SMTP_PASSWORD` | the login MotiveWave's mail client presents to the embedded SMTP listener |

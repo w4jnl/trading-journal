@@ -83,3 +83,30 @@ func TestExampleConfigLoads(t *testing.T) {
 		t.Errorf("example does not validate: %v", err)
 	}
 }
+
+func TestProxySecretConfig(t *testing.T) {
+	const proxy = "auth:\n  mode: proxy\n  proxy:\n    trusted_proxies: [\"192.0.2.1\"]\n"
+	t.Setenv("TJ_AUTH_PROXY_SECRET", "") // an unset variable in a compose file arrives like this
+	cfg := loadYAML(t, proxy)
+	if p := cfg.Auth.Proxy; p.Secret != "" || p.SecretHeader != "X-Auth-Proxy-Secret" {
+		t.Errorf("defaults = %q in %q", p.Secret, p.SecretHeader)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Errorf("no secret must stay valid: %v", err)
+	}
+
+	cfg = loadYAML(t, proxy+"    secret: from-file\n    secret_header: X-Other\n")
+	if p := cfg.Auth.Proxy; p.Secret != "from-file" || p.SecretHeader != "X-Other" {
+		t.Errorf("yaml = %q in %q", p.Secret, p.SecretHeader)
+	}
+	for _, bad := range []string{"    secret: \" padded \"\n", "    secret: \" \"\n", "    secret: x\n    secret_header: \"\"\n"} {
+		if err := loadYAML(t, proxy+bad).Validate(); err == nil || strings.Contains(err.Error(), "padded") {
+			t.Errorf("%q: err = %v", bad, err)
+		}
+	}
+
+	t.Setenv("TJ_AUTH_PROXY_SECRET", "from-env")
+	if cfg = loadYAML(t, proxy+"    secret: from-file\n"); cfg.Auth.Proxy.Secret != "from-env" {
+		t.Errorf("the environment must win, got %q", cfg.Auth.Proxy.Secret)
+	}
+}

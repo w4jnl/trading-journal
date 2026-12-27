@@ -87,21 +87,43 @@ auth:
     trusted_proxies:                  # CIDR allowlist for r.RemoteAddr
       - "172.20.0.0/16"
       - "127.0.0.1"
+    secret: ""                        # or TJ_AUTH_PROXY_SECRET; see below
+    secret_header: "X-Auth-Proxy-Secret"
     auto_provision: false             # create users on first sight?
     logout_url: ""                    # where /logout sends the browser
 ```
 
 On every request the proxy authenticator checks that `r.RemoteAddr` falls inside
-`trusted_proxies` (otherwise the headers are ignored and the request is unauthenticated), reads
-`user_header`, looks the user up (creating the row when `auto_provision` is on; proxy users
+`trusted_proxies` and, when a secret is set, that `secret_header` carries it (otherwise the
+headers are ignored and the request is unauthenticated), reads `user_header`, looks the user up (creating the row when `auto_provision` is on; proxy users
 never log in locally), and refreshes e-mail, display name and the admin flag from the headers so
 changes in the SSO propagate. `/login` redirects to `/`; `/logout` redirects to `logout_url`.
 
-The CIDR allowlist is the only thing between the internet and impersonation, so set it, and
+Without a secret, the CIDR allowlist is the only thing between the internet and impersonation, so
 make sure the proxy strips client-supplied `Remote-*` headers before forwarding. A minimal
 Authelia setup uses `forwarded_headers` with `Remote-User`, `Remote-Email` and `Remote-Groups`
 and an access rule that grants the `admin` group to whoever administers the journal; oauth2-proxy
 and Caddy `forward_auth` work the same way.
+
+### Proxy secret
+
+The address says a request came through the proxy, not that the proxy signed anyone in. As soon as
+the proxy lets some paths past its sign-in (the phone app and MCP clients need `/api/v1`, `/mcp`,
+`/oauth/token`, `/oauth/register` and `/.well-known/oauth-*`), set a secret:
+
+1. Make one with `openssl rand -hex 32`.
+2. Have the proxy set `X-Auth-Proxy-Secret` to it on the routes behind the sign-in, and only
+   there. In Traefik that is a `headers` middleware with `customRequestHeaders`, next to the
+   Authelia one on the same router. It must replace a value the client sent.
+3. Give the server the same value as `TJ_AUTH_PROXY_SECRET` (it wins over `auth.proxy.secret`) and
+   restart. Do this after step 2: from then on a page request without the secret gets 401.
+
+A request with a missing or wrong secret never creates or changes a user; the log has a warning
+with its path and address. At start the log line `proxy auth ready` says `requires_secret=true`.
+The secret is not asked for on `/healthz`, `/static/`, `/api/`, `/mcp`, `/oauth/token`,
+`/oauth/register` and the discovery documents, which never read the identity headers.
+`/oauth/authorize` is a page and needs it. Any other path under `/mcp`, `/oauth/` and
+`/.well-known/` answers 404 without looking at the headers, with or without a secret.
 
 ## API keys and devices
 

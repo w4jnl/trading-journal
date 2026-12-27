@@ -3,6 +3,13 @@
 The server and the phone app share one version: a release tag names the server, and the app
 built against it carries the same marketing version.
 
+## Unreleased
+
+### Server
+
+- Proxy mode can require a shared secret (`auth.proxy.secret` or `TJ_AUTH_PROXY_SECRET`, sent in `X-Auth-Proxy-Secret`): identity headers count only when the reverse proxy added it. Set it if your proxy lets `/api/v1`, `/mcp` or the OAuth paths past its sign-in. Without a secret, sign-in works as before.
+- An unknown address under `/mcp`, `/oauth/` or `/.well-known/` answers 404 instead of running the sign-in check. Behind a proxy that lets those prefixes through, a forged identity header on such an address could sign in as any user.
+
 ## 2.32.0, 2026-12-26
 
 ### Server

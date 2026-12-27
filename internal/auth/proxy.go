@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/subtle"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -18,10 +19,14 @@ import (
 //
 //  1. Check r.RemoteAddr against TrustedProxies (CIDR allowlist). Direct
 //     requests from outside the allowlist read as unauthenticated.
-//  2. Read UserHeader. Empty -> unauthenticated.
-//  3. Look up the user by username. If absent and AutoProvision is true,
+//  2. With a Secret configured, SecretHeader must carry it. The address alone
+//     says a request came through the proxy, not that the proxy signed the
+//     user in: a route that skips the SSO arrives from the same address with
+//     whatever identity headers the client sent.
+//  3. Read UserHeader. Empty -> unauthenticated.
+//  4. Look up the user by username. If absent and AutoProvision is true,
 //     create a row from the headers; otherwise unauthenticated.
-//  4. Refresh email / display_name / is_admin from headers on every
+//  5. Refresh email / display_name / is_admin from headers on every
 //     request so config drift in the SSO propagates without manual
 //     reconciliation.
 //
@@ -44,6 +49,11 @@ type ProxyAuth struct {
 	// TrustedProxies are the parsed CIDR ranges. Requests from outside
 	// the union are refused.
 	TrustedProxies []*net.IPNet
+
+	// Secret is the value the proxy adds in SecretHeader on the routes it
+	// authenticates. Empty -> not checked.
+	Secret       string
+	SecretHeader string
 
 	AutoProvision bool
 
@@ -84,6 +94,9 @@ func NewProxyAuth(db *sql.DB, q *models.Queries, opts ProxyAuthOptions) (*ProxyA
 	if opts.UserHeader == "" {
 		return nil, errors.New("proxy mode requires user_header")
 	}
+	if opts.Secret != "" && opts.SecretHeader == "" {
+		return nil, errors.New("a proxy secret requires secret_header")
+	}
 	return &ProxyAuth{
 		DB:                db,
 		Queries:           q,
@@ -93,6 +106,8 @@ func NewProxyAuth(db *sql.DB, q *models.Queries, opts ProxyAuthOptions) (*ProxyA
 		GroupsHeader:      opts.GroupsHeader,
 		AdminGroup:        opts.AdminGroup,
 		TrustedProxies:    nets,
+		Secret:            opts.Secret,
+		SecretHeader:      opts.SecretHeader,
 		AutoProvision:     opts.AutoProvision,
 		LogoutURL:         opts.LogoutURL,
 	}, nil
@@ -107,6 +122,8 @@ type ProxyAuthOptions struct {
 	GroupsHeader      string
 	AdminGroup        string
 	TrustedProxies    []string
+	Secret            string
+	SecretHeader      string
 	AutoProvision     bool
 	LogoutURL         string
 }
@@ -115,6 +132,11 @@ type ProxyAuthOptions struct {
 func (a *ProxyAuth) ResolveUser(r *http.Request) (*User, error) {
 	if !a.trustedRemote(r) {
 		slog.Warn("proxy auth: untrusted RemoteAddr; ignoring identity headers",
+			"remote", r.RemoteAddr, "path", r.URL.Path)
+		return nil, nil
+	}
+	if !a.secretOK(r) {
+		slog.Warn("proxy auth: missing or wrong proxy secret; ignoring identity headers",
 			"remote", r.RemoteAddr, "path", r.URL.Path)
 		return nil, nil
 	}
@@ -236,6 +258,15 @@ func (a *ProxyAuth) trustedRemote(r *http.Request) bool {
 		}
 	}
 	return false
+}
+
+// RequiresSecret reports whether requests must carry the proxy secret.
+func (a *ProxyAuth) RequiresSecret() bool { return a.Secret != "" }
+
+// secretOK is true when no secret is configured or the request carries it.
+func (a *ProxyAuth) secretOK(r *http.Request) bool {
+	return !a.RequiresSecret() ||
+		subtle.ConstantTimeCompare([]byte(r.Header.Get(a.SecretHeader)), []byte(a.Secret)) == 1
 }
 
 // isAdminFromHeaders parses GroupsHeader as a comma-separated list and

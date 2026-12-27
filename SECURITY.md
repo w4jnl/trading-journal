@@ -48,5 +48,7 @@ exploitable before it is fixed.
 - Terminate TLS at your proxy, keep `auth.cookie_secure` on and set `server.external_url`.
 - Set `auth.session_secret` and `secrets.encryption_key` from the environment
   (`TJ_SESSION_SECRET`, `TJ_ENCRYPTION_KEY`) and back the encryption key up with the database.
+- In proxy mode set `auth.proxy.secret` (`TJ_AUTH_PROXY_SECRET`) and have the proxy add it only on
+  the routes it signs users in for.
 - Keep the SMTP listener, the IBKR gateways and the gex-engine on the private network, and set
   `ibkr.allowed_gateway_hosts` before letting non-admin users add a gateway.

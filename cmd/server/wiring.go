@@ -342,6 +342,8 @@ func (a *app) buildAuth(devUser string) error {
 			GroupsHeader:      a.cfg.Auth.Proxy.GroupsHeader,
 			AdminGroup:        a.cfg.Auth.Proxy.AdminGroup,
 			TrustedProxies:    a.cfg.Auth.Proxy.TrustedProxies,
+			Secret:            a.cfg.Auth.Proxy.Secret,
+			SecretHeader:      a.cfg.Auth.Proxy.SecretHeader,
 			AutoProvision:     a.cfg.Auth.Proxy.AutoProvision,
 			LogoutURL:         a.cfg.Auth.Proxy.LogoutURL,
 		})
@@ -357,7 +359,8 @@ func (a *app) buildAuth(devUser string) error {
 			return fmt.Errorf("resolve bootstrap user: %w", err)
 		}
 		a.bootstrapUserID = stub.User.ID
-		slog.Info("proxy auth ready", "trusted", pa.DescribeTrustedProxies(), "auto_provision", a.cfg.Auth.Proxy.AutoProvision)
+		slog.Info("proxy auth ready", "trusted", pa.DescribeTrustedProxies(),
+			"requires_secret", pa.RequiresSecret(), "auto_provision", a.cfg.Auth.Proxy.AutoProvision)
 	default:
 		return fmt.Errorf("unknown auth.mode %q", a.cfg.Auth.Mode)
 	}
