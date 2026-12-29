@@ -73,6 +73,14 @@ const GEX_EXPO_PAGE = JSON.parse(document.getElementById('gex-expo-data').textCo
     return v.toFixed(0);
   }
 
+  // Contract counts for the column labels: 850, 12.4k, 1.2M.
+  function fmtCount(v) {
+    const a = Math.abs(v);
+    if (a >= 999500) return (a / 1e6).toFixed(1) + 'M';
+    if (a >= 1000) return (a / 1e3).toFixed(a >= 99950 ? 0 : 1) + 'k';
+    return a.toFixed(0);
+  }
+
   function renderExpo() {
     const host = document.getElementById('gxe-chart');
     if (!host) return;
@@ -122,8 +130,12 @@ const GEX_EXPO_PAGE = JSON.parse(document.getElementById('gex-expo-data').textCo
 
     // Geometry: price gutter left, bars center, call/put columns right.
     const gutter = 70;
-    const colsRight = 90, colW = 40, colGap = 5;
-    const colX = W - colsRight;
+    // The columns take a share of the width; from 80px up they also have
+    // room for values, reserved beside the longest bar.
+    const colGap = 8;
+    const colW = Math.max(40, Math.min(200, Math.round(W * 0.135)));
+    const sideRoom = colW >= 80 ? 36 : 0;
+    const colX = W - 2 * colW - colGap - 4;
     const x0 = gutter, x1 = colX - 8;
     const xZero = (x0 + x1) / 2;
 
@@ -139,7 +151,7 @@ const GEX_EXPO_PAGE = JSON.parse(document.getElementById('gex-expo-data').textCo
     }
     const halfW = (x1 - x0) / 2 - 4;
     const netScale = maxNet > 0 ? halfW / maxNet : 0;
-    const sideScale = maxSide > 0 ? (colW - 3) / maxSide : 0;
+    const sideScale = maxSide > 0 ? (colW - 3 - sideRoom) / maxSide : 0;
 
     const parts = [];
 
@@ -157,12 +169,13 @@ const GEX_EXPO_PAGE = JSON.parse(document.getElementById('gex-expo-data').textCo
       parts.push(`<text class="num" x="${gutter - 8}" y="${yy + 3.5}" text-anchor="end">${v.toFixed(0)}</text>`);
     }
 
-    // Column headers + zero axes. Headers stay CALL/PUT in both modes (the
-    // 40px columns can't fit longer); the tooltip names the unit.
+    // Column headers + zero axes. Wide columns name the unit in the header,
+    // narrow ones only in its tooltip.
     const colTip = useOI ? 'open interest (contracts)' : 'GEX contribution';
+    const colUnit = sideRoom ? (useOI ? ' OI' : ' GEX') : '';
     parts.push(`<text class="colhead" x="${xZero}" y="${padT - 5}" text-anchor="middle">NET GEX</text>`);
-    parts.push(`<text class="colhead" x="${colX + colW / 2}" y="${padT - 5}" text-anchor="middle">CALL<title>call ${colTip}</title></text>`);
-    parts.push(`<text class="colhead" x="${colX + colW + colGap + colW / 2}" y="${padT - 5}" text-anchor="middle">PUT<title>put ${colTip}</title></text>`);
+    parts.push(`<text class="colhead" x="${colX + colW / 2}" y="${padT - 5}" text-anchor="middle">CALL${colUnit}<title>call ${colTip}</title></text>`);
+    parts.push(`<text class="colhead" x="${colX + colW + colGap + colW / 2}" y="${padT - 5}" text-anchor="middle">PUT${colUnit}<title>put ${colTip}</title></text>`);
     parts.push(`<line x1="${xZero}" y1="${padT}" x2="${xZero}" y2="${H - padB}" stroke="${grid}" stroke-width="1"/>`);
     parts.push(`<line x1="${colX}" y1="${padT}" x2="${colX}" y2="${H - padB}" stroke="${grid}" stroke-width="1"/>`);
     parts.push(`<line x1="${colX + colW + colGap}" y1="${padT}" x2="${colX + colW + colGap}" y2="${H - padB}" stroke="${grid}" stroke-width="1"/>`);
@@ -199,6 +212,8 @@ const GEX_EXPO_PAGE = JSON.parse(document.getElementById('gex-expo-data').textCo
     });
 
     // Value labels: up to 8 largest visible bars, >=11px apart.
+    // Collected and drawn last, so no level or spot line strikes a number.
+    const values = [];
     const byMag = vis.slice().sort((a, b) => Math.abs(p.net[b]) - Math.abs(p.net[a]));
     const kept = [];
     for (const i of byMag) {
@@ -221,17 +236,45 @@ const GEX_EXPO_PAGE = JSON.parse(document.getElementById('gex-expo-data').textCo
       let inbar = false;
       if (v < 0 && tx - est < x0) { tx = Math.max(x0 + 2, xZero - len) + 4; anchor = 'start'; inbar = true; }
       else if (v >= 0 && tx + est > x1) { tx = Math.min(x1 - 2, xZero + len) - 4; anchor = 'end'; inbar = true; }
-      parts.push(`<text class="num${inbar ? ' inbar' : ''}" x="${tx}" y="${cy + 3.5}" text-anchor="${anchor}" fill="${color}" font-size="9.5">${txt}</text>`);
+      values.push(`<text class="num${inbar ? ' inbar' : ''}" x="${tx}" y="${cy + 3.5}" text-anchor="${anchor}" fill="${color}" font-size="9.5">${txt}</text>`);
     }
 
-    // Level lines + push-down labels. They come from the CHROME blob (the
+    // Values on the largest calls and puts in view: up to 6 a column, those
+    // at least a quarter of the longest bar, >=11px apart.
+    if (sideRoom) {
+      [[callOf, colX], [putOf, colX + colW + colGap]].forEach(([sideOf, cx]) => {
+        const at = [];
+        for (const i of vis.slice().sort((a, b) => Math.abs(sideOf(b)) - Math.abs(sideOf(a)))) {
+          const v = Math.abs(sideOf(i));
+          if (at.length >= 6 || v === 0 || v < maxSide / 4) break;
+          const cy = y(K(i));
+          if (cy < padT + 4 || cy > H - padB - 4 || at.some((k) => Math.abs(k - cy) < 11)) continue;
+          at.push(cy);
+          values.push(`<text class="num" x="${cx + v * sideScale + 5}" y="${cy + 3.5}">${useOI ? fmtCount(v) : fmtB(v)}</text>`);
+        }
+      });
+    }
+
+    // Level lines + labels. They come from the CHROME blob (the
     // viewed moment - page load, or the scrubbed slot): pick the family by
     // the active profile, or under an expiry filter show the whole-book
     // structure (0DTE family when the filtered date IS the viewed day -
     // those walls belong to exactly that book). Skip the overlay entirely
     // if the data blob is in a different denomination than the chrome
     // (basis went cold between the chrome's moment and the fetch).
-    const placed = [];
+    // A label sits in the net plot, on the side the bars around it leave
+    // free, so it never covers the columns or a bar's value. The spot pill
+    // holds its place on the left.
+    const spotPillY = Math.max(padT + 8, Math.min(H - padB - 8, y(spot)));
+    const placed = { left: [spotPillY + 7, spotPillY - 4], right: [] };
+    const freeSide = (v) => {
+      let l = 0, r = 0;
+      vis.forEach((i) => {
+        if (Math.abs(y(K(i)) - y(v)) > 24) return;
+        if (p.net[i] < 0) l = Math.max(l, -p.net[i]); else r = Math.max(r, p.net[i]);
+      });
+      return l <= r ? 'left' : 'right';
+    };
     const styles = {
       flip:  { color: flipColor, dash: '6 4' },
       flipI: { color: flipColor, dash: '1 3' },
@@ -252,11 +295,16 @@ const GEX_EXPO_PAGE = JSON.parse(document.getElementById('gex-expo-data').textCo
       const st = styles[l.kind] || styles.gw;
       const yy = y(lv);
       parts.push(`<line x1="${x0}" y1="${yy}" x2="${W - 2}" y2="${yy}" stroke="${st.color}" stroke-width="1.1" stroke-dasharray="${st.dash}"/>`);
+      const side = freeSide(lv);
       let ty = yy - 3;
-      placed.forEach((pp) => { if (Math.abs(ty - pp) < 11) ty = pp - 11; });
-      placed.push(ty);
+      const taken = (at) => placed[side].some((pp) => Math.abs(at - pp) < 11);
+      // Above its line, else just below it, else stacked further up.
+      if (taken(ty) && !taken(yy + 10) && yy + 10 < H - padB) ty = yy + 10;
+      // Highest first: moving up past one label may land on the next.
+      placed[side].sort((a, b) => b - a).forEach((pp) => { if (Math.abs(ty - pp) < 11) ty = pp - 11; });
+      placed[side].push(ty);
       const d = lv - spot;
-      parts.push(`<text class="num" x="${W - 4}" y="${ty}" text-anchor="end" fill="${st.color}">${l.label}${l.gex ? ' ' + l.gex : ''} · ${lv.toFixed(2)}<title>${d >= 0 ? '+' : ''}${d.toFixed(1)} pts from spot${alt(lv)}</title></text>`);
+      parts.push(`<text class="num" x="${side === 'left' ? x0 + 6 : x1 - 4}" y="${ty}" text-anchor="${side === 'left' ? 'start' : 'end'}" fill="${st.color}">${l.label}${l.gex ? ' ' + l.gex : ''} · ${lv.toFixed(2)}<title>${d >= 0 ? '+' : ''}${d.toFixed(1)} pts from spot${alt(lv)}</title></text>`);
     });
 
     // Spot line + pill (clamped to the window edge when panned away).
@@ -265,7 +313,7 @@ const GEX_EXPO_PAGE = JSON.parse(document.getElementById('gex-expo-data').textCo
       parts.push(`<line x1="${x0}" y1="${sy}" x2="${W - 2}" y2="${sy}" stroke="${accent}" stroke-width="1.5"/>`);
       const txt = 'spot ' + spot.toFixed(2);
       const pw2 = txt.length * 6.1 + 14;
-      const py = Math.max(padT + 8, Math.min(H - padB - 8, sy));
+      const py = spotPillY;
       // Solid backing first: the pill sits ON the spot line (and often near
       // dashed levels), and a translucent fill let them strike the text.
       const bg = cv('--bg-elev', '#ffffff');
@@ -273,6 +321,8 @@ const GEX_EXPO_PAGE = JSON.parse(document.getElementById('gex-expo-data').textCo
       parts.push(`<rect x="${x0 + 4}" y="${py - 8}" width="${pw2}" height="16" rx="8" fill="${rgbaBar(accent, 0.12)}" stroke="${accent}" stroke-width="1"/>`);
       parts.push(`<text class="num" x="${x0 + 11}" y="${py + 3.5}" fill="${accent}">${txt}<title>${alt(spot) ? alt(spot).slice(3) : ''}</title></text>`);
     }
+
+    parts.push(...values);
 
     // Edge counts when zoomed: how many strikes sit outside the window.
     if (z) {

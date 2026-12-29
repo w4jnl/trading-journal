@@ -3,6 +3,12 @@
 The server and the phone app share one version: a release tag names the server, and the app
 built against it carries the same marketing version.
 
+## Unreleased
+
+### Server
+
+- The CALL and PUT columns on the GEX Exposure tab are about four times as wide and show the value of the largest strikes; the header says whether that is open interest or GEX. On a narrow window they stay without values. The level labels (walls, flip) moved off the columns to the free side of the net bars.
+
 ## 2.32.1, 2026-12-27
 
 ### Server
